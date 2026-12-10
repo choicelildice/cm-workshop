@@ -46,6 +46,13 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Fixed: a share link opened while logged out did nothing. The login page
+  kept the board in the URL fragment, but the redirect after a correct code
+  landed on the bare root and dropped it, so the recipient saw their own
+  board with no prompt and no error. The login page now parks the share in
+  the tab (sessionStorage, never sent to the server) and the app offers it
+  on arrival. Opening a link while already logged in was always fine
+  (Dec 2026)
 - Multi-select: Shift-drag a box on the board to select every card, sticky
   or image it touches (not only those wholly inside it), Shift-click a card
   to add or remove one, then drag them as a group or Backspace them in one
