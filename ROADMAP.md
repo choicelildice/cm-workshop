@@ -2,11 +2,42 @@
 
 Working notes on where CM Workshop is headed. Not a commitment or a
 schedule — a shared place to point at instead of re-deriving "what's next"
-from scratch each time. Update it as priorities shift; delete a line
-outright rather than letting it go stale.
+from scratch each time. Within Now and Later, items are in priority
+order, top first. Update it as priorities shift; delete a line outright
+rather than letting it go stale.
 
 ## Now
 
+- **Multi-select drag.** Drag a selection box over several cards (and/or
+  stickies/images) and move them together, rather than one at a time.
+  React Flow supports multi-selection natively; likely mostly a matter of
+  enabling it and checking it doesn't fight the existing placement/panning
+  mouse handling. The prerequisite for sewing images, next.
+- **Sew images together.** Capturing a long web page means one screenshot
+  above the fold and several more scrolling down; today each lands on the
+  board as its own image card. Sewing joins them into one tall image.
+  Decisions so far: vertical only (it is the scroll-and-capture workflow,
+  not a general collage tool); select the image cards, hit Sew, and the
+  order is their top-to-bottom position on the canvas; pieces are scaled
+  to a common width and butted edge-to-edge, then each can be nudged up
+  or down before confirming so the duplicated strip at a seam (sticky
+  header, repeated row) can be hidden by overlap — no pixel-matching
+  auto-detection, it's fragile with fixed headers and lazy-loaded content;
+  the result replaces the originals as a single image node with one
+  IndexedDB blob, and undo brings the pieces back. Depends on multi-select,
+  above. Watch-outs: the originals' blobs must outlive the merge for as
+  long as undo can reach them, so cleanup can't run on confirm; a tall
+  merged PNG as a data URL can get big, so consider JPEG for photographic
+  captures and cap the result's pixel height; and the compare/placement
+  mouse handling must not fight the nudge drag.
+- **Filter/focus mode.** A way to pick a working subset of content types and
+  fade everything else, for boards too large to read as a whole. Contentful's
+  own visualizer does something similar but doesn't let you choose the set
+  by hand. Reuses the existing dimming mechanism built for reference tracing
+  (fade to 30% opacity, fade unrelated edges) driven by a checklist
+  multi-select instead of a field click. Open question: should a focus set be
+  saveable/named so you can flip between a couple of views on a big board, or
+  is per-session (clears on reload, like tracing today) enough for now?
 - **Field validation beyond the three checkboxes.** Today a field only
   carries required / array / localized. Contentful's CMA supports far more
   (regex pattern, size/range limits, enum lists, unique, asset constraints,
@@ -17,14 +48,7 @@ outright rather than letting it go stale.
   arrow points at); worth clarifying with Aubrie whether that already covers
   "how many references can it have" or whether she means a hard count limit
   on an array of references.
-- **Filter/focus mode.** A way to pick a working subset of content types and
-  fade everything else, for boards too large to read as a whole. Contentful's
-  own visualizer does something similar but doesn't let you choose the set
-  by hand. Reuses the existing dimming mechanism built for reference tracing
-  (fade to 30% opacity, fade unrelated edges) driven by a checklist
-  multi-select instead of a field click. Open question: should a focus set be
-  saveable/named so you can flip between a couple of views on a big board, or
-  is per-session (clears on reload, like tracing today) enough for now?
+
 ## Recently shipped
 
 - Field library panel now also holds Sticky and Upload Image (moved out of
@@ -85,11 +109,9 @@ outright rather than letting it go stale.
 
 ## Later / under consideration
 
-- **Multi-select drag.** Drag a selection box over several cards (and/or
-  stickies/images) and move them together, rather than one at a time.
-  React Flow supports multi-selection natively; likely mostly a matter of
-  enabling it and checking it doesn't fight the existing placement/panning
-  mouse handling.
+- Outside-click handling on the remaining card-level popovers (field-type
+  picker, color picker, emoji picker inside a content type card) — these
+  don't yet close on an outside click at all, unlike the toolbar dropdowns.
 - **Server-side board storage.** Raised while discussing per-audience access
   codes: multiple people editing the same board at once would need a real
   backend (auth, conflict resolution, migrating existing local boards) —
@@ -97,9 +119,6 @@ outright rather than letting it go stale.
   yet.
 - **Contentful Marketplace app.** Researched once, not pursued. Revisit if
   distribution beyond direct links becomes a priority.
-- Outside-click handling on the remaining card-level popovers (field-type
-  picker, color picker, emoji picker inside a content type card) — these
-  don't yet close on an outside click at all, unlike the toolbar dropdowns.
 
 ## Explicitly not doing (for now)
 
