@@ -280,22 +280,69 @@ export async function decodeShare(encoded: string): Promise<SharePayload> {
 }
 
 /**
- * Reads a shared board's encoded payload from the current URL, if there is
- * one — either inline in the fragment, or fetched through /api/share when the
- * link used the `?s=` fallback. That route re-checks the session cookie, so a
- * recipient with a valid link still needs a valid login, same as every other
- * board operation.
+ * Where a link keeps its board: inline in the fragment, or as a blob id in
+ * the query for the `?s=` fallback. Null when the location carries no share.
+ */
+export function locateShare(search: string, hash: string): { inline: string } | { blobId: string } | null {
+  if (hash.startsWith(SHARE_PREFIX)) return { inline: hash.slice(SHARE_PREFIX.length) }
+  const id = new URLSearchParams(search).get(SHARE_BLOB_PARAM)
+  return id ? { blobId: id } : null
+}
+
+/**
+ * A link opened while logged out goes through /login, and the redirect back
+ * after a correct code lands on the bare root. The fragment never reaches
+ * the server, and the query is dropped with it, so the recipient arrived on
+ * their own board with no prompt and no error. The login page parks the
+ * share here instead; sessionStorage is per tab and gone when the tab
+ * closes, and the board still never leaves the browser.
+ */
+const PENDING_SHARE_KEY = 'cm-workshop-pending-share'
+
+/** On the login page: remember a share in the URL for after the redirect. */
+export function stashShareFromUrl(): void {
+  if (typeof window === 'undefined') return
+  const { search, hash } = window.location
+  if (!locateShare(search, hash)) return
+  try {
+    sessionStorage.setItem(PENDING_SHARE_KEY, search + hash)
+  } catch {
+    // Storage unavailable: the link has to be opened again once logged in
+  }
+}
+
+/** The parked share, if any, consumed so it is offered once. */
+function takePendingShare(): { search: string; hash: string } | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_SHARE_KEY)
+    if (raw === null) return null
+    sessionStorage.removeItem(PENDING_SHARE_KEY)
+    const url = new URL(raw, window.location.origin)
+    return { search: url.search, hash: url.hash }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Reads a shared board's encoded payload from the current URL, or from the
+ * share parked by the login page when the URL has none — either inline, or
+ * fetched through /api/share when the link used the `?s=` fallback. That
+ * route re-checks the session cookie, so a recipient with a valid link still
+ * needs a valid login, same as every other board operation.
  */
 export async function readShareFromUrl(): Promise<string | null> {
   if (typeof window === 'undefined') return null
 
-  const hash = window.location.hash
-  if (hash.startsWith(SHARE_PREFIX)) return hash.slice(SHARE_PREFIX.length)
+  let where = locateShare(window.location.search, window.location.hash)
+  if (!where) {
+    const parked = takePendingShare()
+    where = parked ? locateShare(parked.search, parked.hash) : null
+  }
+  if (!where) return null
+  if ('inline' in where) return where.inline
 
-  const id = new URLSearchParams(window.location.search).get(SHARE_BLOB_PARAM)
-  if (!id) return null
-
-  const res = await fetch(`/api/share?id=${encodeURIComponent(id)}`)
+  const res = await fetch(`/api/share?id=${encodeURIComponent(where.blobId)}`)
   if (!res.ok) {
     // The route distinguishes a missing blob (404) from a storage failure
     // (502); surface its message rather than calling every failure "expired".

@@ -1,7 +1,9 @@
 'use client'
 
+import { useEffect } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Loader2, Lock } from 'lucide-react'
+import { stashShareFromUrl } from '@/lib/share'
 
 function SubmitButton() {
   const { pending } = useFormStatus()
@@ -29,6 +31,10 @@ export default function LoginForm({
   throttled?: boolean
   waitSeconds?: number
 }) {
+  // A share link opened while logged out arrives here with its board still in
+  // the URL; the redirect after a correct code would drop it (see share.ts).
+  useEffect(() => { stashShareFromUrl() }, [])
+
   const waitLabel =
     waitSeconds && waitSeconds > 60
       ? `${Math.ceil(waitSeconds / 60)} minutes`
