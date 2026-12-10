@@ -8,11 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-- **Multi-select drag.** Drag a selection box over several cards (and/or
-  stickies/images) and move them together, rather than one at a time.
-  React Flow supports multi-selection natively; likely mostly a matter of
-  enabling it and checking it doesn't fight the existing placement/panning
-  mouse handling. The prerequisite for sewing images, next.
 - **Sew images together.** Capturing a long web page means one screenshot
   above the fold and several more scrolling down; today each lands on the
   board as its own image card. Sewing joins them into one tall image.
@@ -24,12 +19,12 @@ rather than letting it go stale.
   header, repeated row) can be hidden by overlap — no pixel-matching
   auto-detection, it's fragile with fixed headers and lazy-loaded content;
   the result replaces the originals as a single image node with one
-  IndexedDB blob, and undo brings the pieces back. Depends on multi-select,
-  above. Watch-outs: the originals' blobs must outlive the merge for as
-  long as undo can reach them, so cleanup can't run on confirm; a tall
-  merged PNG as a data URL can get big, so consider JPEG for photographic
-  captures and cap the result's pixel height; and the compare/placement
-  mouse handling must not fight the nudge drag.
+  IndexedDB blob, and undo brings the pieces back. Builds on multi-select
+  (shipped, below). Watch-outs: the originals' blobs must outlive the
+  merge for as long as undo can reach them, so cleanup can't run on
+  confirm; a tall merged PNG as a data URL can get big, so consider JPEG
+  for photographic captures and cap the result's pixel height; and the
+  compare/placement mouse handling must not fight the nudge drag.
 - **Filter/focus mode.** A way to pick a working subset of content types and
   fade everything else, for boards too large to read as a whole. Contentful's
   own visualizer does something similar but doesn't let you choose the set
@@ -51,6 +46,16 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Multi-select: Shift-drag a box on the board to select every card, sticky
+  or image it touches (not only those wholly inside it), Shift-click a card
+  to add or remove one, then drag them as a group or Backspace them in one
+  go. Selected cards and images show a blue ring, so what a drag or delete
+  will act on is visible — before, a dragged card was silently "selected"
+  with no indication. Box selection and group drag were React Flow
+  defaults that already worked; the change is partial-overlap selection,
+  Shift as the add key (Cmd/Ctrl-click stays compare), the ring, and a
+  line in the tour. Plain-drag panning and click-to-place are untouched
+  (Dec 2026)
 - Sticky and Upload Image moved out of the toolbar into the field library as
   a stack of notes and a photo frame you pull from, Miro-style: press, drag,
   the top note lifts and follows the pointer at board scale, landing where

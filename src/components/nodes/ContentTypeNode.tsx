@@ -350,7 +350,7 @@ function FieldRowInner({
 // node's data and are stable across renders, so the shallow compare holds.
 const FieldRow = memo(FieldRowInner)
 
-function ContentTypeNode({ id, data: rawData }: NodeProps) {
+function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
   const data = rawData as unknown as ContentTypeNodeData
 
   // React Flow caches each handle's measured position for performance and
@@ -469,7 +469,7 @@ function ContentTypeNode({ id, data: rawData }: NodeProps) {
             ? '#1773eb'
             : data.isIncomingTraceSubject
               ? '#1773eb'
-              : dropTarget ? '#1773eb' : data.traceTargetColor ?? data.incomingTraceSourceColor ?? '#e5e7eb',
+              : dropTarget ? '#1773eb' : data.traceTargetColor ?? data.incomingTraceSourceColor ?? (selected ? '#1773eb' : '#e5e7eb'),
         boxShadow: data.isJumpTarget
           ? '0 0 0 3px #CC450055'
           : data.isCompareSelected
@@ -482,7 +482,11 @@ function ContentTypeNode({ id, data: rawData }: NodeProps) {
                   ? `0 0 0 3px ${data.traceTargetColor}40`
                   : data.incomingTraceSourceColor
                     ? `0 0 0 3px ${data.incomingTraceSourceColor}40`
-                    : undefined,
+                    : selected
+                      // Lighter than compare's solid ring: this is what a
+                      // drag or Backspace will act on, not a mode.
+                      ? '0 0 0 2px #1773eb80'
+                      : undefined,
       }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -501,11 +505,15 @@ function ContentTypeNode({ id, data: rawData }: NodeProps) {
         onMouseLeave={() => setHeaderHovered(false)}
         onDoubleClick={beginRename}
         onClick={(e) => {
-          // Cmd/Ctrl-click compares this card against another. A plain click
-          // traces what references it — but e.detail === 1 excludes the
-          // second click of a double-click (which arrives as its own click
-          // event before the dblclick fires), so renaming doesn't also kick
-          // off, cancel, then leave a trace running from the same gesture.
+          // Shift-click adds this card to (or removes it from) the selection;
+          // React Flow handles that on the node wrapper, so it must not also
+          // start a trace here. Cmd/Ctrl-click compares this card against
+          // another. A plain click traces what references it — but
+          // e.detail === 1 excludes the second click of a double-click (which
+          // arrives as its own click event before the dblclick fires), so
+          // renaming doesn't also kick off, cancel, then leave a trace running
+          // from the same gesture.
+          if (e.shiftKey) return
           if (e.metaKey || e.ctrlKey) {
             e.stopPropagation()
             data.onCompareType(id)
@@ -518,7 +526,7 @@ function ContentTypeNode({ id, data: rawData }: NodeProps) {
             ? 'Cmd-click another card to compare, or this one to cancel'
             : data.isIncomingTraceSubject
               ? 'Click to stop tracing references to this type'
-              : 'Click to trace what references this type · ⌘-click to compare with another'
+              : 'Click to trace what references this type · ⌘-click to compare with another · ⇧-click to select'
         }
       >
         {data.emoji && (

@@ -12,6 +12,7 @@ import {
   useEdgesState,
   useReactFlow,
   ViewportPortal,
+  SelectionMode,
   getNodesBounds,
   getViewportForBounds,
   Connection,
@@ -1968,6 +1969,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         minZoom={0.1}
         maxZoom={8}
         panOnDrag={!isPlacing}
+        /* Shift+drag on the pane draws a selection box (React Flow's default)
+           and a card only has to touch the box to be taken, not sit wholly
+           inside it, so a loose box around tall cards still catches them.
+           Shift is also the add-to-selection click: Cmd/Ctrl-click on a card
+           header already means compare, so it is not used here. */
+        selectionMode={SelectionMode.Partial}
+        multiSelectionKeyCode="Shift"
         /* No invisible 20px hit band around each edge: on a dense model those
            bands overlap and swallow the drag used to pan the board. Edges stay
            clickable via their visible stroke (see globals.css). */

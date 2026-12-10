@@ -8,14 +8,18 @@ import { ImageNodeData } from '@/lib/types'
 /** Board-space width of an image card; the placement ghost scales this by zoom. */
 export const IMAGE_NODE_WIDTH = 320
 
-export default function ImageNode({ id, data: rawData }: NodeProps) {
+export default function ImageNode({ id, data: rawData, selected }: NodeProps) {
   const data = rawData as unknown as ImageNodeData
   const [hovered, setHovered] = useState(false)
 
   return (
     <div
-      className="relative rounded-lg overflow-hidden border border-gray-200 shadow-md bg-white"
-      style={{ width: IMAGE_NODE_WIDTH }}
+      className="relative rounded-lg overflow-hidden border shadow-md bg-white"
+      style={{
+        width: IMAGE_NODE_WIDTH,
+        borderColor: selected ? '#1773eb' : '#e5e7eb',
+        boxShadow: selected ? '0 0 0 2px #1773eb80' : undefined,
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >

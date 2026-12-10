@@ -52,7 +52,8 @@ export const TOUR_STEPS: TourStep[] = [
     body:
       'Double-click a field to rename it or change its type. Drag fields to reorder them. ' +
       'Drag from a Reference field’s green dot to another card to draw a relationship, ' +
-      'which becomes a real validation on export.',
+      'which becomes a real validation on export. Shift-drag a box around several cards ' +
+      'to move or delete them together; Shift-click adds one more.',
     placement: 'top',
   },
   {
