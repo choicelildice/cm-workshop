@@ -156,8 +156,7 @@ function ToolItem({
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
-      // The pointer is already gone (or synthetic). The press still counts;
-      // moves and the release just arrive without capture.
+      // Pointer already gone, or synthetic: the press still counts, uncaptured
     }
   }
 
