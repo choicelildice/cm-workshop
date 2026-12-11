@@ -25,7 +25,6 @@ export default function ShareModal({ projectId, onClose }: Props) {
 
       const name = listProjects().find((p) => p.id === projectId)?.name ?? 'Shared board'
       const { nodes, droppedImages: dropped } = stripUnshareable(data.nodes ?? [])
-      setDroppedImages(dropped)
 
       if (nodes.length === 0) {
         throw new Error('This board is empty, so there is nothing to share yet.')
@@ -33,6 +32,7 @@ export default function ShareModal({ projectId, onClose }: Props) {
 
       const encoded = await encodeShare({ v: 1, name, nodes, edges: data.edges ?? [] })
       const { url: shareUrl, usedBlobStorage: blobbed } = await buildShareUrl(encoded)
+      setDroppedImages(dropped)
       setUrl(shareUrl)
       setUsedBlobStorage(blobbed)
     } catch (err) {
@@ -42,6 +42,9 @@ export default function ShareModal({ projectId, onClose }: Props) {
     }
   }, [projectId])
 
+  // build is async: every setState in it follows an await, apart from the
+  // error path for a board that cannot be read, which the rule cannot tell apart.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- async work on mount, see above
   useEffect(() => { build() }, [build])
 
   async function copy() {

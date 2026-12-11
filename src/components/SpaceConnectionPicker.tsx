@@ -37,15 +37,12 @@ export default function SpaceConnectionPicker({
   token,
   onSelect,
 }: Props) {
-  const [connections, setConnections] = useState<SpaceConnection[]>([])
+  // Only ever mounted inside a modal the user opened, so this runs in the browser
+  const [connections, setConnections] = useState<SpaceConnection[]>(() => listSpaceConnections())
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [labelDraft, setLabelDraft] = useState('')
   const wrapRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setConnections(listSpaceConnections())
-  }, [])
 
   // This picker lives inside a plain fixed-overlay modal, not the React
   // Flow canvas, so the ordinary bubble-phase listener (unlike the

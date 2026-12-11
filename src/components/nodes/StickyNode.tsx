@@ -48,7 +48,11 @@ export default function StickyNode({ id, data: rawData, width, height, selected 
    * Measured rather than calculated. Text wrapping depends on word lengths and
    * break opportunities, so no formula over character count predicts the
    * rendered height — a binary search on the real element does.
+   *
+   * The size is set from inside the effect on purpose: it is read off the
+   * laid-out element, which no render-time computation can see.
    */
+  /* eslint-disable react-hooks/set-state-in-effect -- measured from the DOM, see above */
   useLayoutEffect(() => {
     const el = textRef.current
     if (!el || editing) return
@@ -80,12 +84,11 @@ export default function StickyNode({ id, data: rawData, width, height, selected 
     el.style.fontSize = ''
     setFontSize(best)
   }, [data.text, boxW, boxH, editing])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const swatch =
     STICKY_COLORS.find((c) => c.value === data.color) ??
     STICKY_COLORS.find((c) => c.value === DEFAULT_STICKY_COLOR)!
-
-  useEffect(() => { setDraft(data.text) }, [data.text])
 
   useEffect(() => {
     if (editing) {
@@ -115,7 +118,8 @@ export default function StickyNode({ id, data: rawData, width, height, selected 
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => { setHovered(false); setColorOpen(false) }}
-      onDoubleClick={() => setEditing(true)}
+      // The draft only matters while editing, so it is seeded here
+      onDoubleClick={() => { setDraft(data.text); setEditing(true) }}
     >
       <NodeResizer
         nodeId={id}

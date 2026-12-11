@@ -46,6 +46,8 @@ export default function ContentfulImportModal({ projectId, onImport, onClose }: 
   // Shares stored credentials with the export modal. If this project
   // remembers a saved space connection, that takes precedence over the
   // last-typed values, so switching projects re-selects the right space.
+  // Three fields share one localStorage lookup, done once the modal mounts.
+  /* eslint-disable react-hooks/set-state-in-effect -- browser storage, see above */
   useEffect(() => {
     try {
       const spaceConnectionId = projectId ? getProjectSpaceConnection(projectId) : undefined
@@ -61,6 +63,7 @@ export default function ContentfulImportModal({ projectId, onImport, onClose }: 
       setToken(localStorage.getItem('cf-cma-token') ?? '')
     } catch {}
   }, [projectId])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const call = useCallback(
     async (contentTypeIds?: string[]) => {

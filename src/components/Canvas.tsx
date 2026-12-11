@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -174,6 +174,14 @@ const nodeTypes = {
 export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: CanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
+  // Always-current nodes and edges, so handlers and the image effect can read
+  // them without taking `nodes` as a dependency (which would re-run on every
+  // drag frame). Written in a layout effect, not during render, and declared
+  // before any hook captures them, which is what the React Compiler rules ask.
+  const nodesRef = useRef<Node[]>([])
+  const edgesRef = useRef<Edge[]>([])
+  useLayoutEffect(() => { nodesRef.current = nodes })
+  useLayoutEffect(() => { edgesRef.current = edges })
   const [addFieldTarget, setAddFieldTarget] = useState<string | null>(null)
   const [clipboard, setClipboard] = useState<ContentField | null>(null)
 
@@ -634,7 +642,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }),
     [clipboard, kinds, handleAddField, handleDeleteField, handleCopyField, handlePasteField, handleDropField, handleReorderField, handleUpdateField, handleTraceField, handleRenameType, handleSetTypeKind, handleSetTypeEmoji, handleDeleteType, handleDuplicateType, handleCompareType, handleTraceIncoming]
   )
-  makeContentTypeDataRef.current = makeContentTypeData
+  // Latest-value refs are written in a layout effect rather than during render
+  // (the React Compiler rules forbid the latter); a layout effect still runs
+  // before any passive effect or event handler reads them.
+  useLayoutEffect(() => { makeContentTypeDataRef.current = makeContentTypeData })
 
   // Sync clipboard state to all existing CT nodes
   useEffect(() => {
@@ -662,7 +673,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const data = makeContentTypeData(name)
       setNodes((nds) => [...nds, { id, type: 'contentType', position, data: data as unknown as Record<string, unknown> }])
     },
-    [setNodes, makeContentTypeData]
+    [setNodes, makeContentTypeData, mark]
   )
 
   // Internal: actually create an image node at a flow position
@@ -673,7 +684,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const data: ImageNodeData = { imageUrl, label: file.name, onDelete: handleDeleteImage }
       setNodes((nds) => [...nds, { id, type: 'image', position, data: data as unknown as Record<string, unknown> }])
     },
-    [setNodes, handleDeleteImage]
+    [setNodes, handleDeleteImage, mark]
   )
 
 
@@ -1167,7 +1178,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     clearIntentRef.current = true
     setNodes([])
     setEdges([])
-  }, [setNodes, setEdges])
+  }, [setNodes, setEdges, mark])
 
   const listContentTypes = useCallback(() => {
     return nodes
@@ -1249,11 +1260,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const fitViewRef = useRef<(() => void) | null>(null)
   const jumpToRef = useRef<((nodeId: string) => void) | null>(null)
 
-  // Always-current nodes, so the image effect can read them without taking
-  // `nodes` as a dependency (which would re-run it on every drag frame).
-  const nodesRef = useRef(nodes)
-  nodesRef.current = nodes
-
   // Changes only when images are added or removed — NOT when nodes move.
   const imageKey = nodes
     .filter((n) => n.type === 'image')
@@ -1331,8 +1337,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     []
   )
 
-  const edgesRef = useRef(edges)
-  edgesRef.current = edges
   // Which project the in-memory board belongs to
   const loadedProjectRef = useRef<string | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1412,7 +1416,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   )
 
   // Handlers above reach pushHistory through this ref
-  pushHistoryRef.current = pushHistory
+  useLayoutEffect(() => { pushHistoryRef.current = pushHistory })
 
   const undo = useCallback(() => {
     const prev = undoStackRef.current.pop()
@@ -2006,6 +2010,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
               {placement.name}
             </div>
           ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- a data-URL ghost under the cursor; nothing for next/image to optimise
             <img
               src={placement.imageUrl}
               alt=""

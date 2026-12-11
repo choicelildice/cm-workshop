@@ -114,7 +114,12 @@ function FieldRow({
     onReorder(nodeId, src.fieldId, below ? index + 1 : index)
   }
 
-  useEffect(() => { setDraft(field.name) }, [field.name])
+  // The draft only matters while editing, so it is seeded when editing starts
+  function beginEdit() {
+    setDraft(field.name)
+    setEditing(true)
+  }
+
   useEffect(() => {
     if (editing) {
       editRef.current?.focus()
@@ -248,7 +253,7 @@ function FieldRow({
       onClick={handleClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onDoubleClick={(e) => { e.stopPropagation(); setEditing(true) }}
+      onDoubleClick={(e) => { e.stopPropagation(); beginEdit() }}
       style={{
         opacity: dragging ? 0.4 : 1,
         cursor: 'grab',
@@ -298,7 +303,7 @@ function FieldRow({
             className="nodrag text-gray-400 hover:text-blue-500 transition-colors p-0.5"
             onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); setEditing(true) }}
+            onClick={(e) => { e.stopPropagation(); beginEdit() }}
             title="Edit field"
           >
             <Pencil size={10} />
@@ -402,7 +407,11 @@ export default function ContentTypeNode({ id, data: rawData }: NodeProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const pendingInputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { setNameValue(data.label) }, [data.label])
+  // Seeded when renaming starts; while not renaming the draft is unused
+  function beginRename() {
+    setNameValue(data.label)
+    setRenaming(true)
+  }
   useEffect(() => { if (renaming) inputRef.current?.focus() }, [renaming])
   useEffect(() => { if (pending) pendingInputRef.current?.focus() }, [pending])
 
@@ -485,7 +494,7 @@ export default function ContentTypeNode({ id, data: rawData }: NodeProps) {
         style={{ backgroundColor: headerColor, minHeight: 26 }}
         onMouseEnter={() => setHeaderHovered(true)}
         onMouseLeave={() => setHeaderHovered(false)}
-        onDoubleClick={() => setRenaming(true)}
+        onDoubleClick={beginRename}
         onClick={(e) => {
           // Cmd/Ctrl-click compares this card against another. A plain click
           // traces what references it — but e.detail === 1 excludes the
@@ -582,7 +591,7 @@ export default function ContentTypeNode({ id, data: rawData }: NodeProps) {
               style={{ color: headerText }}
               onMouseDown={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); setRenaming(true) }}
+              onClick={(e) => { e.stopPropagation(); beginRename() }}
               title="Rename content type"
             >
               <Pencil size={12} />

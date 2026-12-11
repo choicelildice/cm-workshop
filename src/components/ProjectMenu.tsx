@@ -28,6 +28,9 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
 
   const refresh = () => setProjects(listProjects())
 
+  // From localStorage after mount, not during render: this menu is in the
+  // server-rendered toolbar, so a render-time read would mismatch on hydration
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage, see above
   useEffect(refresh, [projectId])
 
   // Close on outside click. Capture phase, not bubble: React Flow's own

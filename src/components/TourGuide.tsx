@@ -29,7 +29,10 @@ export default function TourGuide({ onClose }: Props) {
   }, [onClose])
 
   // Measure the spotlight target. useLayoutEffect so the card never paints at
-  // a stale position first.
+  // a stale position first. The box is state set from inside the effect on
+  // purpose: it comes from getBoundingClientRect, which only exists after
+  // layout.
+  /* eslint-disable react-hooks/set-state-in-effect -- measured from the DOM, see above */
   useLayoutEffect(() => {
     if (!step.target) {
       setBox(null)
@@ -54,6 +57,7 @@ export default function TourGuide({ onClose }: Props) {
       window.removeEventListener('scroll', measure, true)
     }
   }, [step.target, i])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Card height drives both clamps, and changes per step as the body text
   // length changes, so re-measure whenever the step does.

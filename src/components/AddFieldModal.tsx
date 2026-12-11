@@ -44,11 +44,10 @@ export default function AddFieldModal({ nodeId, onAdd, onClose }: Props) {
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [onClose, dropdownOpen])
 
-  useEffect(() => { setHighlightedIndex(0) }, [typeQuery])
-
   const selectType = useCallback((value: FieldType) => {
     setType(value)
     setTypeQuery('')
+    setHighlightedIndex(0)
     setDropdownOpen(false)
   }, [])
 
@@ -69,6 +68,7 @@ export default function AddFieldModal({ nodeId, onAdd, onClose }: Props) {
     } else if (e.key === 'Escape') {
       setDropdownOpen(false)
       setTypeQuery('')
+      setHighlightedIndex(0)
     }
   }
 
@@ -127,7 +127,8 @@ export default function AddFieldModal({ nodeId, onAdd, onClose }: Props) {
                   className="flex-1 text-sm outline-none bg-transparent min-w-0"
                   placeholder={selectedMeta.label}
                   value={typeQuery}
-                  onChange={(e) => { setTypeQuery(e.target.value); setDropdownOpen(true) }}
+                  // The highlight follows the query: a new search starts at its first match
+                  onChange={(e) => { setTypeQuery(e.target.value); setHighlightedIndex(0); setDropdownOpen(true) }}
                   onFocus={() => setDropdownOpen(true)}
                   onKeyDown={handleTypeKeyDown}
                 />

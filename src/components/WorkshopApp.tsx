@@ -89,8 +89,12 @@ export default function WorkshopApp() {
       const pruned = snap.pruned ? `; pruned ${snap.pruned} key(s) from older backup generations` : ''
       console.info(`[cm-workshop] Backed up ${snap.copied} board(s)${already} before first run of storage v${STORAGE_VERSION}${pruned}`)
     }
+    // Boot state comes from localStorage (and ensureCurrentProject writes to
+    // it), so this has to run after mount, never during render.
+    /* eslint-disable react-hooks/set-state-in-effect -- browser storage boot, see above */
     setProjectId(ensureCurrentProject({ name: SAMPLE_PROJECT_NAME, data: buildSampleModel() }))
     setKinds(loadKinds())
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     // A link that can't be opened (expired blob, storage outage, made by
     // another version) is cleared from the URL and the reason shown, so the
