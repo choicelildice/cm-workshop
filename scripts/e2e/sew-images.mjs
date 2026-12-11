@@ -6,7 +6,8 @@
  * with a 40px band at the bottom that the next piece repeats at its top, the
  * way scrolling captures overlap. Then:
  *   a) box-selecting the three shows Sew in the selection toolbar
- *   b) Sew opens the dialog with three pieces and the edge-to-edge size
+ *   b) Sew opens the dialog with three pieces and the edge-to-edge size, and
+ *      Backspace or undo cannot change the board behind it
  *   c) dragging piece 2 up by 40px shortens the result by 40
  *   d) Sew replaces the three nodes with one image of that size, selected
  *   e) the new blob is stored and the originals' blobs are still there
@@ -108,6 +109,8 @@ await sew.click(); await page.waitForTimeout(600)
 check('b) dialog opens with three pieces', (await page.locator(`${DIALOG} [data-testid^="sew-piece-"]`).count()) === 3)
 const sizeText = () => page.locator('[data-testid="sew-size"]').textContent()
 check('b) edge-to-edge size is 400 x 900', (await sizeText()).startsWith('400 × 900'), await sizeText())
+await page.locator('[data-testid="sew-piece-1"]').focus(); await page.keyboard.press('Backspace'); await page.keyboard.press('Meta+z'); await page.waitForTimeout(300)
+check('b) Backspace and undo do nothing to the board while the dialog is open', (await imageNodes()).length === 3, (await imageNodes()).length)
 
 // c) drag piece 2 up by 40 common px (the preview is 360 wide: 0.9 scale)
 const p2 = await box('[data-testid="sew-piece-1"]')

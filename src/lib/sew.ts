@@ -49,7 +49,11 @@ export function maxOverlap(prevHeight: number, height: number): number {
   return Math.max(0, Math.min(prevHeight, height))
 }
 
-export function layoutSewn(pieces: Piece[], overlaps: number[] = []): SewLayout {
+/**
+ * `cap` false gives the uncapped common-width geometry, which is what a
+ * preview scales from; the result itself is always laid out capped.
+ */
+export function layoutSewn(pieces: Piece[], overlaps: number[] = [], cap = true): SewLayout {
   if (pieces.length === 0) return { width: 0, height: 0, scale: 1, tops: [], heights: [] }
   const width = commonWidth(pieces)
   const heights = scaledHeights(pieces, width)
@@ -64,7 +68,7 @@ export function layoutSewn(pieces: Piece[], overlaps: number[] = []): SewLayout 
     y += h
   })
   const total = y
-  const scale = Math.min(1, MAX_SEWN_WIDTH / width, total > 0 ? MAX_SEWN_HEIGHT / total : 1)
+  const scale = cap ? Math.min(1, MAX_SEWN_WIDTH / width, total > 0 ? MAX_SEWN_HEIGHT / total : 1) : 1
   return {
     width: Math.round(width * scale),
     height: Math.round(total * scale),
@@ -74,14 +78,19 @@ export function layoutSewn(pieces: Piece[], overlaps: number[] = []): SewLayout 
   }
 }
 
-/** Above this many characters of PNG, the result is re-encoded as JPEG. */
-export const PNG_DATA_URL_LIMIT = 3_500_000
+/** Above this many pixels the result is JPEG; a PNG of that size runs to tens of MB. */
+export const JPEG_ABOVE_PIXELS = 4_000_000
 
 /**
  * Draws the pieces into one image at the given layout and returns a data URL.
- * PNG keeps screenshots crisp; a very tall result that would make a huge PNG
- * (photographic captures, many pieces) falls back to JPEG, which is far
- * smaller for that content and still fine for reading a page.
+ * PNG keeps screenshots crisp; a large result (many pieces, a long page) is
+ * JPEG instead, far smaller and still fine for reading a page. Decided from
+ * the pixel area, so the PNG is never encoded only to be measured and thrown
+ * away.
+ *
+ * A browser that refuses the canvas (too large for the device, out of
+ * memory) does not throw from toDataURL: it returns "data:,". That is treated
+ * as a failure here so the pieces are never replaced by an empty frame.
  */
 export function renderSewn(images: CanvasImageSource[], layout: SewLayout): string {
   const canvas = document.createElement('canvas')
@@ -94,6 +103,10 @@ export function renderSewn(images: CanvasImageSource[], layout: SewLayout): stri
   images.forEach((img, i) => {
     ctx.drawImage(img, 0, layout.tops[i], layout.width, layout.heights[i])
   })
-  const png = canvas.toDataURL('image/png')
-  return png.length > PNG_DATA_URL_LIMIT ? canvas.toDataURL('image/jpeg', 0.9) : png
+  const jpeg = layout.width * layout.height > JPEG_ABOVE_PIXELS
+  const dataUrl = jpeg ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png')
+  if (!dataUrl.startsWith('data:image/') || dataUrl.length < 64) {
+    throw new Error('The browser could not produce an image this large.')
+  }
+  return dataUrl
 }

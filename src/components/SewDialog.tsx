@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Loader2 } from 'lucide-react'
-import { layoutSewn, maxOverlap, renderSewn, scaledHeights, commonWidth } from '@/lib/sew'
+import { layoutSewn, maxOverlap, renderSewn } from '@/lib/sew'
 
 export interface SewPiece {
   id: string
@@ -10,16 +10,11 @@ export interface SewPiece {
   imageUrl: string
 }
 
-export interface SewResult {
-  dataUrl: string
-  width: number
-  height: number
-}
-
 interface Props {
   /** Top to bottom, already in the order they will be joined. */
   pieces: SewPiece[]
-  onConfirm: (result: SewResult) => void
+  /** The joined image as a data URL. */
+  onConfirm: (dataUrl: string) => void
   onCancel: () => void
 }
 
@@ -48,6 +43,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
       pieces.map(
         (p) =>
           new Promise<HTMLImageElement>((resolve, reject) => {
+            if (!p.imageUrl) { reject(new Error(p.label)); return }
             const img = new Image()
             img.onload = () => resolve(img)
             img.onerror = () => reject(new Error(p.label))
@@ -65,10 +61,11 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
     [images]
   )
   const layout = useMemo(() => layoutSewn(sizes, overlaps), [sizes, overlaps])
-  // Preview geometry: the uncapped common-width stack, scaled to the preview
-  const width = commonWidth(sizes)
-  const heights = useMemo(() => scaledHeights(sizes, width), [sizes, width])
-  const previewScale = width > 0 ? PREVIEW_WIDTH / width : 1
+  // Preview geometry: the same stack before the result cap, scaled to the
+  // preview width, so overlaps stay in common-width pixels
+  const preview = useMemo(() => layoutSewn(sizes, overlaps, false), [sizes, overlaps])
+  const heights = preview.heights
+  const previewScale = preview.width > 0 ? PREVIEW_WIDTH / preview.width : 1
 
   const clampOverlap = useCallback(
     (i: number, value: number) => Math.min(Math.max(0, value), maxOverlap(heights[i - 1] ?? 0, heights[i] ?? 0)),
@@ -99,18 +96,6 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
   }
   const onPointerUp = () => { drag.current = null }
 
-  // Preview tops come from the same layout rule, before the result cap
-  const previewTops = useMemo(() => {
-    const tops: number[] = []
-    let y = 0
-    heights.forEach((h, i) => {
-      if (i > 0) y -= clampOverlap(i, overlaps[i] ?? 0)
-      tops.push(y)
-      y += h
-    })
-    return { tops, total: y }
-  }, [heights, overlaps, clampOverlap])
-
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') { onCancel(); return }
@@ -131,8 +116,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
     // Let the button repaint before a large canvas is drawn
     setTimeout(() => {
       try {
-        const dataUrl = renderSewn(images, layout)
-        onConfirm({ dataUrl, width: layout.width, height: layout.height })
+        onConfirm(renderSewn(images, layout))
       } catch {
         setFailed(true)
         setRendering(false)
@@ -169,7 +153,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
           <div className="overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-3" style={{ maxHeight: '60vh' }}>
             <div
               className="relative mx-auto"
-              style={{ width: PREVIEW_WIDTH, height: previewTops.total * previewScale }}
+              style={{ width: PREVIEW_WIDTH, height: preview.height * previewScale }}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
@@ -183,7 +167,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
                   onPointerDown={onPointerDown(i)}
                   className={`absolute left-0 select-none outline-none ${i === 0 ? '' : 'cursor-ns-resize'}`}
                   style={{
-                    top: previewTops.tops[i] * previewScale,
+                    top: preview.tops[i] * previewScale,
                     width: PREVIEW_WIDTH,
                     height: heights[i] * previewScale,
                     zIndex: i + 1,

@@ -63,3 +63,10 @@ test('a result wider than the cap scales down too', () => {
 test('no pieces is an empty layout', () => {
   assert.deepEqual(layoutSewn([]), { width: 0, height: 0, scale: 1, tops: [], heights: [] })
 })
+
+test('cap: false keeps the common-width geometry for a preview to scale from', () => {
+  const pieces = Array.from({ length: 10 }, () => ({ width: 1000, height: 1000 }))
+  const l = layoutSewn(pieces, [], false)
+  assert.deepEqual([l.width, l.height, l.scale], [1000, 10000, 1])
+  assert.equal(l.tops[9], 9000)
+})

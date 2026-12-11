@@ -35,7 +35,7 @@ import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
-import SewDialog, { type SewPiece, type SewResult } from '@/components/SewDialog'
+import SewDialog, { type SewPiece } from '@/components/SewDialog'
 import { FIELD_TYPES } from '@/lib/field-types'
 import { type ToolDragKind } from '@/lib/field-library'
 import { DEFAULT_STICKY_COLOR } from '@/lib/sticky-colors'
@@ -676,7 +676,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         const d = n.data as unknown as ImageNodeData
         return { id: n.id, label: d.label, imageUrl: d.imageUrl }
       })
-      .filter((p) => p.imageUrl)
+    // A piece with no picture (its blob never loaded) is passed through: the
+    // dialog says it could not be read, rather than a button that does nothing
     if (pieces.length >= 2) setSewing(pieces)
   }, [])
 
@@ -688,7 +689,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    * image effect), so undo restores the originals with their pictures intact.
    */
   const confirmSew = useCallback(
-    (result: SewResult) => {
+    (dataUrl: string) => {
       const pieces = sewing
       setSewing(null)
       if (!pieces) return
@@ -698,7 +699,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       mark()
       const newId = uuidv4()
       const data: ImageNodeData = {
-        imageUrl: result.dataUrl,
+        imageUrl: dataUrl,
         label: `Sewn from ${pieces.length} screenshots`,
         onDelete: handleDeleteImage,
       }
@@ -1588,13 +1589,17 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return
       }
 
+      // The sew dialog is arranging pieces that are still on the board;
+      // changing the board under it would leave it holding stale pieces
+      if (sewing) return
+
       e.preventDefault()
       if (e.shiftKey) redo()
       else undo()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undo, redo])
+  }, [undo, redo, sewing])
 
   // Persist the board, debounced so a drag produces one write on settle
   // rather than one per animation frame.
@@ -1757,8 +1762,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return
       }
 
-      // Placement mode owns the keyboard until it resolves (Esc cancels)
-      if (placement) return
+      // Placement mode owns the keyboard until it resolves (Esc cancels), and
+      // so does the sew dialog: its pieces are the selection, and Backspace
+      // with a piece focused would delete them behind it
+      if (placement || sewing) return
 
       if (!deleteSelection()) return
       e.preventDefault()
@@ -1766,7 +1773,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [placement, deleteSelection, clearCompare, clearIncomingTrace, cancelPendingDelete])
+  }, [placement, sewing, deleteSelection, clearCompare, clearIncomingTrace, cancelPendingDelete])
 
   // Flush on tab close. Saves are debounced 400ms, so a change made just
   // before closing would otherwise never reach storage.
