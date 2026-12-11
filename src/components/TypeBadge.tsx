@@ -49,6 +49,7 @@ export default function TypeBadge({
       className={`relative flex-shrink-0 inline-flex ${className}`}
       style={{ width: s.w, height: s.h }}
       title={title ?? typeLabel(type, isArray)}
+      role="img"
       aria-label={typeLabel(type, isArray)}
     >
       {isArray && (

@@ -37,6 +37,7 @@ import { FIELD_TYPES } from '@/lib/field-types'
 import { type ToolDragKind } from '@/lib/field-library'
 import { DEFAULT_STICKY_COLOR } from '@/lib/sticky-colors'
 import { loadProjectData, saveProjectData, allImageNodeIds, type ProjectData } from '@/lib/projects'
+import { releaseClaim } from '@/lib/load-claim'
 import { checkLoadIntegrity } from '@/lib/load-integrity'
 
 export interface SaveStatus {
@@ -184,9 +185,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   useLayoutEffect(() => { edgesRef.current = edges })
   const [addFieldTarget, setAddFieldTarget] = useState<string | null>(null)
   const [clipboard, setClipboard] = useState<ContentField | null>(null)
-  // True while exportImage captures the board. Off-screen cards are normally
-  // not mounted at all (onlyRenderVisibleElements), which keeps a large model
-  // responsive, but a PNG of the whole board needs every card in the DOM.
+  // Culling is off while exportImage captures the board (see the prop below)
   const [exporting, setExporting] = useState(false)
 
   // What is being placed, or null when not in placement mode
@@ -1494,6 +1493,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     if (loadedProjectRef.current === projectId) return
 
     const previous = loadedProjectRef.current
+    const previousPaused = savePausedRef.current
     if (previous) {
       // A debounced save may still be pending for the project we're leaving
       if (saveTimerRef.current) {
@@ -1595,9 +1595,14 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       // again mid-load: the in-memory nodes still belong to `previous`, so
       // the next run must flush them under that id, not the one that never
       // arrived.
-      if (!restoredRef.current && loadedProjectRef.current === projectId) {
-        loadedProjectRef.current = previous
-      }
+      const claim = releaseClaim(
+        { loadedProject: loadedProjectRef.current, savePaused: savePausedRef.current },
+        projectId,
+        restoredRef.current,
+        { loadedProject: previous, savePaused: previousPaused }
+      )
+      loadedProjectRef.current = claim.loadedProject
+      savePausedRef.current = claim.savePaused
     }
   }, [projectId, makeContentTypeData, handleDeleteImage, makeStickyData, setNodes, setEdges, serializeNodes, clearCompare, clearIncomingTrace, cancelPendingDelete])
 
@@ -1955,10 +1960,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         deleteKeyCode={null}
         /* Only cards in (or partly in) the viewport are mounted. Each card is
            a heavy piece of DOM (a draggable row, icon and handle per field),
-           so on a large model this is the difference between pan/zoom at
-           60fps and a visible stutter. React Flow still renders every card
-           once until it has been measured, so fitView, layout and bounds all
-           see real sizes. Switched off during PNG export (see exportImage). */
+           which on a large model is what keeps pan and zoom smooth. React
+           Flow still renders every card once until it has been measured, so
+           fitView, layout and bounds all see real sizes. Off during PNG
+           export, which needs every card in the DOM (see exportImage). */
         onlyRenderVisibleElements={!exporting}
         minZoom={0.1}
         maxZoom={8}

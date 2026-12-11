@@ -364,16 +364,12 @@ function ContentTypeNode({ id, data: rawData }: NodeProps) {
   // skipped on mount. React Flow already measures every card once when it
   // mounts (through a single batched ResizeObserver), and adding or removing
   // a field changes the card's height, which that observer also catches. The
-  // only case it misses is a pure reorder, which is what this is for. The
-  // old version fired for every card on every board load, each call forcing
-  // its own measurement pass and a full node-change round trip, so a board
-  // of N types paid N separate re-renders before it was usable.
+  // only case it misses is a pure reorder, which is what this is for.
   const updateNodeInternals = useUpdateNodeInternals()
   const fieldOrder = data.fields.map((f) => f.id).join(',')
-  const prevFieldOrder = useRef(fieldOrder)
+  const isFirstRun = useRef(true)
   useEffect(() => {
-    if (prevFieldOrder.current === fieldOrder) return
-    prevFieldOrder.current = fieldOrder
+    if (isFirstRun.current) { isFirstRun.current = false; return }
     updateNodeInternals(id)
   }, [id, fieldOrder, updateNodeInternals])
 
