@@ -166,7 +166,7 @@ function FieldRowInner({
 
         {typeOpen && (
           <div
-            className="nodrag absolute left-2 top-9 z-50 bg-white border border-gray-200 rounded-lg shadow-xl py-1 max-h-52 overflow-y-auto"
+            className="nodrag nowheel absolute left-2 top-9 z-50 bg-white border border-gray-200 rounded-lg shadow-xl py-1 max-h-52 overflow-y-auto"
             style={{ width: 168 }}
             onMouseDown={(e) => e.stopPropagation()}
           >

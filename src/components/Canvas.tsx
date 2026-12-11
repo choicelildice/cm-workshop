@@ -1968,12 +1968,23 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         onlyRenderVisibleElements={!exporting}
         minZoom={0.1}
         maxZoom={8}
-        panOnDrag={!isPlacing}
-        /* Shift+drag on the pane draws a selection box (React Flow's default)
-           and a card only has to touch the box to be taken, not sit wholly
+        /* Miro's model, which this tool already borrows elsewhere: a drag on
+           empty canvas draws a selection box, scrolling moves the board, and
+           zoom is pinch or Cmd/Ctrl+scroll (React Flow's zoomActivationKeyCode
+           default). Panning by drag stays on the middle and right buttons and
+           on Space+left-drag (panActivationKeyCode default), so a mouse
+           without a trackpad still has a free pan. Shift+drag also selects,
+           as before. Both are off while placing: the capturing pointerdown
+           in the placement effect lands the item and React Flow never sees
+           the press, but the props say so explicitly.
+           A card only has to touch the box to be taken, not sit wholly
            inside it, so a loose box around tall cards still catches them.
-           Shift is also the add-to-selection click: Cmd/Ctrl-click on a card
+           Shift is the add-to-selection click: Cmd/Ctrl-click on a card
            header already means compare, so it is not used here. */
+        panOnDrag={isPlacing ? false : [1, 2]}
+        selectionOnDrag={!isPlacing}
+        panOnScroll
+        zoomOnScroll={false}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode="Shift"
         /* No invisible 20px hit band around each edge: on a dense model those

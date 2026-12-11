@@ -53,16 +53,18 @@ rather than letting it go stale.
   the tab (sessionStorage, never sent to the server) and the app offers it
   on arrival. Opening a link while already logged in was always fine
   (Dec 2026)
-- Multi-select: Shift-drag a box on the board to select every card, sticky
-  or image it touches (not only those wholly inside it), Shift-click a card
-  to add or remove one, then drag them as a group or Backspace them in one
-  go. Selected cards and images show a blue ring, so what a drag or delete
-  will act on is visible — before, a dragged card was silently "selected"
-  with no indication. Box selection and group drag were React Flow
-  defaults that already worked; the change is partial-overlap selection,
-  Shift as the add key (Cmd/Ctrl-click stays compare), the ring, and a
-  line in the tour. Plain-drag panning and click-to-place are untouched
-  (Dec 2026)
+- Multi-select, and the board now moves the way Miro does. Drag on empty
+  canvas to draw a box: every card, sticky or image it touches is selected
+  (not only those wholly inside it), Shift-click adds or removes one, then
+  drag them as a group or Backspace them in one go. Selected cards and
+  images show a blue ring, so what a drag or delete will act on is visible
+  — before, a dragged card was silently "selected" with no indication. To
+  make room for that, panning moved off the left button: scroll moves the
+  board, pinch or ⌘-scroll zooms, and Space+drag, right-drag or middle-drag
+  pan freely for a mouse without a trackpad. Shift-drag still selects.
+  Anyone who already took the tour sees a one-time notice about the
+  change; new users meet it in the tour. Click-to-place and the pull from
+  the field library are untouched (Dec 2026)
 - Sticky and Upload Image moved out of the toolbar into the field library as
   a stack of notes and a photo frame you pull from, Miro-style: press, drag,
   the top note lifts and follows the pointer at board scale, landing where

@@ -52,8 +52,9 @@ export const TOUR_STEPS: TourStep[] = [
     body:
       'Double-click a field to rename it or change its type. Drag fields to reorder them. ' +
       'Drag from a Reference field’s green dot to another card to draw a relationship, ' +
-      'which becomes a real validation on export. Shift-drag a box around several cards ' +
-      'to move or delete them together; Shift-click adds one more.',
+      'which becomes a real validation on export. Drag a box around several cards to move ' +
+      'or delete them together; Shift-click adds one more. Scroll to move around the ' +
+      'board, pinch or \u2318-scroll to zoom.',
     placement: 'top',
   },
   {
@@ -144,5 +145,28 @@ export function markTourSeen(): void {
     localStorage.setItem(SEEN_KEY, '1')
   } catch {
     // ignore
+  }
+}
+
+/**
+ * One-time notice for boards that predate drag-to-select: a drag on empty
+ * canvas used to pan, and now it selects. New users meet the gesture in the
+ * tour instead, so this is only shown once the tour has already been seen.
+ */
+const NAV_HINT_KEY = 'cm-workshop-nav-hint-seen'
+
+export function hasSeenNavHint(): boolean {
+  try {
+    return localStorage.getItem(NAV_HINT_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+export function markNavHintSeen(): void {
+  try {
+    localStorage.setItem(NAV_HINT_KEY, '1')
+  } catch {
+    // Unavailable: the hint shows again next time, which is harmless
   }
 }

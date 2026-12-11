@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * End-to-end proof of multi-select on the board.
+ * End-to-end proof of multi-select and Miro-style navigation on the board.
  *
- *   a) a Shift-drag box takes every card it touches, not only cards wholly
- *      inside it, and a selected card shows the blue ring
+ *   a) a plain drag on empty canvas draws a box that takes every card it
+ *      touches, not only cards wholly inside it, and a selected card shows
+ *      the blue ring
  *   b) Shift-click on a card header adds it to the selection without
  *      starting an incoming-reference trace
  *   c) Shift-click on a selected card removes it, and its ring goes
@@ -12,7 +13,11 @@
  *   e) a plain header click still traces, f) Cmd-click still compares
  *   g) a box over a card and a sticky selects both, Backspace deletes them
  *      in one go, undo brings both back
- *   h) a plain drag on the pane still pans
+ *   h) a plain drag over empty canvas selects nothing and does not pan;
+ *      Shift-drag still selects; scroll pans; Cmd+scroll zooms; Space+drag,
+ *      right-drag and middle-drag pan
+ *   i) a user past the tour sees the navigation notice once; dismissed, it
+ *      stays away on reload
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -58,12 +63,23 @@ const ring = (id) => page.evaluate((id) => getComputedStyle(document.querySelect
 const cv = await box(CANVAS)
 const empty = { x: cv.x + cv.width * 0.5, y: cv.y + cv.height * 0.55 }
 
-// a) partial box: clips Alpha's bottom-right and Beta's bottom-left only
+// A box has to start on empty canvas: a press on a card drags the card, as in
+// Miro. This one starts below Alpha and clips Alpha's bottom-right and Beta's
+// bottom-left only.
+const clipBoth = async (modifier) => {
+  // The cards' bottoms need not be aligned (step d moves Alpha), so the box
+  // spans from below the lower one to just inside the higher one.
+  const a = await box(node('c1')), b = await box(node('c2'))
+  const bottoms = [a.y + a.height, b.y + b.height]
+  if (modifier) await page.keyboard.down(modifier)
+  await page.mouse.move(a.x + a.width - 20, Math.max(...bottoms) + 40); await page.mouse.down()
+  await page.mouse.move(b.x + 20, Math.min(...bottoms) - 20, { steps: 10 }); await page.mouse.up()
+  if (modifier) await page.keyboard.up(modifier)
+  await page.waitForTimeout(300)
+}
+// a) partial box by plain drag
 let a = await box(node('c1')), b = await box(node('c2'))
-await page.keyboard.down('Shift')
-await page.mouse.move(a.x + a.width - 20, a.y + a.height - 20); await page.mouse.down()
-await page.mouse.move(b.x + 20, b.y + b.height + 40, { steps: 10 }); await page.mouse.up()
-await page.keyboard.up('Shift'); await page.waitForTimeout(300)
+await clipBoth()
 check('a) partial box takes the two cards it clips', JSON.stringify(await selectedIds()) === '["c1","c2"]', await selectedIds())
 check('a) selected card shows a ring', (await ring('c1')).includes('rgba(23, 115, 235, 0.5)'), await ring('c1'))
 
@@ -98,7 +114,9 @@ await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); a
 
 // g) box over Gamma + sticky, Backspace deletes both, undo restores
 g = await box(node('c3')); const s = await box(node('s1'))
-await page.keyboard.down('Shift'); await page.mouse.move(g.x + 10, g.y + 10); await page.mouse.down(); await page.mouse.move(s.x + 10, s.y + 10, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Shift'); await page.waitForTimeout(300)
+// Start on empty canvas just above Gamma (a press on a card would drag it)
+// and finish inside the sticky, below Gamma's top edge, so both are clipped.
+await page.mouse.move(g.x + 10, g.y - 15); await page.mouse.down(); await page.mouse.move(s.x + 10, g.y + 10, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300)
 check('g) box over card + sticky selects both', JSON.stringify(await selectedIds()) === '["c3","s1"]', await selectedIds())
 await page.keyboard.press('Backspace'); await page.waitForTimeout(400)
 const count = () => page.locator('.react-flow__node').count()
@@ -106,10 +124,38 @@ check('g) Backspace deletes the selection', (await count()) === 2, await count()
 await page.keyboard.press('Meta+z'); await page.waitForTimeout(500)
 check('g) undo restores them', (await count()) === 4, await count())
 
-// h) pan still works on plain drag
-const vp0 = await page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
-await page.mouse.move(empty.x, empty.y); await page.mouse.down(); await page.mouse.move(empty.x - 100, empty.y - 50, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200)
-check('h) plain drag still pans', vp0 !== await page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform))
+// h) navigation
+const vp = () => page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
+const far = { x: cv.x + cv.width * 0.75, y: cv.y + cv.height * 0.85 } // empty canvas, clear of the minimap
+let v0 = await vp()
+await page.mouse.move(far.x, far.y); await page.mouse.down(); await page.mouse.move(far.x - 60, far.y - 40, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200)
+check('h) plain drag over empty canvas does not pan', v0 === await vp())
+check('h) ...and selects nothing', (await selectedIds()).length === 0, await selectedIds())
+await clipBoth('Shift')
+check('h) Shift-drag still selects', JSON.stringify(await selectedIds()) === '["c1","c2"]', await selectedIds())
+await page.mouse.click(far.x, far.y); await page.waitForTimeout(200)
+check('h) click on empty canvas deselects', (await selectedIds()).length === 0)
+const translate = (t) => t.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/).slice(1).map(Number)
+const scale = (t) => Number(t.match(/scale\(([\d.]+)\)/)[1])
+v0 = await vp(); await page.mouse.move(far.x, far.y); await page.mouse.wheel(0, 200); await page.waitForTimeout(300)
+let v1 = await vp()
+check('h) scroll pans, no zoom', translate(v0)[1] !== translate(v1)[1] && scale(v0) === scale(v1), { v0, v1 })
+await page.keyboard.down('Meta'); await page.mouse.wheel(0, -200); await page.keyboard.up('Meta'); await page.waitForTimeout(300)
+check('h) Cmd+scroll zooms', scale(await vp()) > scale(v1), { before: v1, after: await vp() })
+v0 = await vp(); await page.keyboard.down('Space'); await page.mouse.move(far.x, far.y); await page.mouse.down(); await page.mouse.move(far.x - 80, far.y - 40, { steps: 6 }); await page.mouse.up(); await page.keyboard.up('Space'); await page.waitForTimeout(200)
+check('h) Space+drag pans', v0 !== await vp())
+v0 = await vp(); await page.mouse.move(far.x, far.y); await page.mouse.down({ button: 'right' }); await page.mouse.move(far.x - 80, far.y - 40, { steps: 6 }); await page.mouse.up({ button: 'right' }); await page.waitForTimeout(200)
+check('h) right-drag pans', v0 !== await vp())
+v0 = await vp(); await page.mouse.move(far.x, far.y); await page.mouse.down({ button: 'middle' }); await page.mouse.move(far.x - 80, far.y - 40, { steps: 6 }); await page.mouse.up({ button: 'middle' }); await page.waitForTimeout(200)
+check('h) middle-drag pans', v0 !== await vp())
+
+// i) the one-time notice: seeded as tour-seen, so it shows on this first load
+const HINT = 'text=Moving around has changed'
+check('i) navigation notice shown to a user past the tour', (await page.locator(HINT).count()) === 1)
+await page.locator('[title="Got it"]').click(); await page.waitForTimeout(200)
+check('i) notice dismissed', (await page.locator(HINT).count()) === 0)
+await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1200)
+check('i) notice stays away after reload', (await page.locator(HINT).count()) === 0)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

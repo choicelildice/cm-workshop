@@ -11,7 +11,7 @@ import KindSettingsModal from '@/components/KindSettingsModal'
 import { ensureCurrentProject, setCurrentProjectId, findProjectByName, createProjectWithData, snapshotBeforeUpgrade, STORAGE_VERSION, STORAGE_FAILED_EVENT, type StorageFailedDetail } from '@/lib/projects'
 import SaveStatusBanner from '@/components/SaveStatusBanner'
 import { loadKinds } from '@/lib/kind-config'
-import { hasSeenTour } from '@/lib/tour'
+import { hasSeenTour, hasSeenNavHint, markNavHintSeen } from '@/lib/tour'
 import { buildSampleModel, SAMPLE_PROJECT_NAME } from '@/lib/sample-model'
 import ShareModal from '@/components/ShareModal'
 import ShareOpenPrompt from '@/components/ShareOpenPrompt'
@@ -59,6 +59,8 @@ export default function WorkshopApp() {
   const [showShareMenu, setShowShareMenu] = useState(false)
   const [showShareModal, setShowShareModal] = useState(false)
   const [errorToast, setErrorToast] = useState<string | null>(null)
+  const [navHint, setNavHint] = useState(false)
+  const dismissNavHint = useCallback(() => { markNavHintSeen(); setNavHint(false) }, [])
   const [incoming, setIncoming] = useState<SharePayload | null>(null)
   const [arrangeNote, setArrangeNote] = useState<
     | { mode: 'reference'; cycles: string[][]; orphans: number }
@@ -106,8 +108,11 @@ export default function WorkshopApp() {
     // A share link takes precedence over the tour, so the two never stack
     readShareFromUrl().then((encoded) => {
       if (!encoded) {
-        // First visit only; the Help button reopens it afterwards
+        // First visit only; the Help button reopens it afterwards. Anyone
+        // past the tour learned drag-to-pan, so they get the one-line notice
+        // that it now selects instead.
         if (!hasSeenTour()) setShowTour(true)
+        else if (!hasSeenNavHint()) setNavHint(true)
         return
       }
       decodeShare(encoded).then(setIncoming).catch(failShare)
@@ -676,6 +681,21 @@ export default function WorkshopApp() {
 
         </div>
       </div>
+
+      {navHint && !showTour && (
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 z-50 flex items-start gap-3 max-w-sm bg-blue-50 border border-blue-200 text-blue-900 text-sm rounded-lg px-3 py-2 shadow-lg"
+        >
+          <span>
+            <span className="font-semibold">Moving around has changed.</span> Scroll to move the board,
+            drag to select, pinch or ⌘-scroll to zoom. Hold Space and drag to pan.
+          </span>
+          <button className="text-blue-400 hover:text-blue-700 mt-0.5" onClick={dismissNavHint} title="Got it">
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {errorToast && (
         <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2 shadow-lg">
