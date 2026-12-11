@@ -1336,10 +1336,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }).catch(() => {})
   }, [imageKey])
 
-  // Strip callbacks and image blobs so only plain data is persisted
+  // Strip callbacks and image blobs so only plain data is persisted. React
+  // Flow's `selected` flag goes too: it is UI state, and a board saved with it
+  // would reopen with a card ringed and the selection toolbar up.
   const serializeNodes = useCallback(
     (ns: Node[]) =>
-      ns.map((n) => {
+      ns.map(({ selected: _selected, ...n }) => {
+        void _selected
         if (n.type === 'contentType') {
           // Everything callback-shaped is dropped, plus two pieces of derived
           // state: `hasClipboard` is transient, and `kinds` is global config
@@ -1552,7 +1555,11 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const storedEdges = (data?.edges ?? []) as Edge[]
 
       const restored = await Promise.all(
-        parsed.map(async (n) => {
+        parsed.map(async (stored) => {
+          // Saves from before serializeNodes dropped it may carry React Flow's
+          // `selected`; a reopened board starts with nothing selected.
+          const { selected: _wasSelected, ...n } = stored
+          void _wasSelected
           if (n.type === 'contentType') {
             const d = n.data as { label: string; fields: ContentField[]; kind?: ContentTypeKind; emoji?: string }
             // Boards saved before the field-type list was corrected may hold

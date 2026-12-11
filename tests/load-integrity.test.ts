@@ -70,6 +70,13 @@ expectOk('identical boards', board([contentType()]), board([clone(contentType())
 }
 
 {
+  // Saves from before serializeNodes stripped React Flow's selection flag
+  const stored = clone(contentType())
+  stored.selected = true
+  expectOk('a stale React Flow `selected` flag in storage is dropped on load', board([stored]), board([contentType()]))
+}
+
+{
   const stored = clone(contentType())
   fieldsOf(stored)[0].type = 'shortText'
   fieldsOf(stored)[1].type = 'array'

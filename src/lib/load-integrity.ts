@@ -68,6 +68,11 @@ function normalizeStoredNode(raw: unknown): unknown {
   const node: Rec = { ...raw }
   const data: Rec = isRec(raw.data) ? { ...raw.data } : {}
 
+  // React Flow's selection flag, written into saves by versions before
+  // serializeNodes stripped it. UI state, not board content: the load path
+  // drops it so a board never reopens with a stale selection.
+  delete node.selected
+
   if (raw.type === 'contentType') {
     for (const k of LEGACY_TRANSIENT_DATA_KEYS) delete data[k]
     // Retired field type ids are remapped on load (migrateFieldType), and a
