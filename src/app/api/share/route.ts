@@ -21,24 +21,30 @@ export async function POST(req: NextRequest) {
   const denied = await requireAuth()
   if (denied) return denied
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return NextResponse.json(
-      { error: 'Long-link storage isn’t set up on this deployment yet.' },
-      { status: 503 }
-    )
-  }
-
   const body = await req.text()
   if (!body || body.length > MAX_ENCODED_LENGTH) {
     return NextResponse.json({ error: 'Nothing to store, or the payload is too large.' }, { status: 400 })
   }
 
+  // No check for a particular credential up front: @vercel/blob authenticates
+  // with BLOB_READ_WRITE_TOKEN when present and otherwise through the
+  // deployment's OIDC identity (BLOB_STORE_ID), so the long-lived token can be
+  // revoked later without this route noticing. If neither works, put() throws
+  // and that is reported as storage being unavailable, not as a user error.
   const id = crypto.randomUUID()
-  await put(`shares/${id}.txt`, body, {
-    access: 'private',
-    contentType: 'text/plain',
-    addRandomSuffix: false,
-  })
+  try {
+    await put(`shares/${id}.txt`, body, {
+      access: 'private',
+      contentType: 'text/plain',
+      addRandomSuffix: false,
+    })
+  } catch (err) {
+    console.error('[share] blob write failed', err instanceof Error ? err.message : err)
+    return NextResponse.json(
+      { error: 'Long-link storage isn’t available on this deployment right now.' },
+      { status: 503 }
+    )
+  }
 
   return NextResponse.json({ id })
 }
