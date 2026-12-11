@@ -8,6 +8,28 @@ rather than letting it go stale.
 
 ## Now
 
+- **Unsew a sewn image.** Undo un-sews only while history still reaches
+  the merge; after a reload, or enough edits, the originals are cleaned up
+  and the merge is permanent, which in a workshop is exactly when a bad seam
+  gets noticed. Decisions: the sewn image node carries an optional `pieces`
+  record (the original image ids, their positions, the nudge offsets);
+  image-blob cleanup treats those ids as referenced for as long as the sewn
+  node exists, so storage roughly doubles for sewn images only; Unsew, from
+  the image card and the selection toolbar, puts the pieces back at their
+  recorded positions and deletes the merged image as one undo step. The
+  same record is what a later "Edit seams" would reopen. Its own PR, with
+  the cleanup change as the part that wants specific review; the stored
+  shape gains one optional field, so boards saved before it load unchanged.
+- **Resize images on the canvas.** Image cards are a fixed 320px wide today.
+  Decisions: React Flow's NodeResizer, as the sticky already uses; aspect
+  ratio locked so a screenshot never distorts; a minimum and a sensible
+  maximum; handles only while the image is selected, so box-select and group
+  drag are unaffected. The width is one optional field on the image node
+  (height follows the aspect ratio), so boards saved earlier load at the
+  default width; sewn images are ordinary image nodes and get it for free;
+  PNG export renders the resized width (export what you see); share links
+  already drop images, so nothing changes there. Small PR with an e2e check,
+  after Unsew.
 - **Compare three or more types at once.** Today's compare is a diff of two
   cards: fields paired fuzzily by name, then shared / differs / unique to
   each, laid out as two columns. With three or more that layout breaks, so
