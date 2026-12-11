@@ -1305,6 +1305,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }
     // 'refused-empty' is the guard doing its job; nothing to tell the user
   }, [])
+  // Edges are stored as React Flow holds them, minus its `selected` flag: UI
+  // state, and a board saved with it would reopen with an edge selected that
+  // Backspace would then act on.
+  const serializeEdges = useCallback(
+    (es: Edge[]) => es.map(({ selected: _selected, ...e }) => { void _selected; return e }),
+    []
+  )
   // The project-load effect flushes the outgoing board through this ref so
   // its dependency list, which gates when a load runs, need not change.
   const persistRef = useRef(persist)
@@ -1413,9 +1420,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const snapshot = useCallback(
     (): Snapshot => ({
       nodes: serializeNodes(nodesRef.current) as Node[],
-      edges: edgesRef.current.map((e) => ({ ...e })),
+      edges: serializeEdges(edgesRef.current),
     }),
-    [serializeNodes]
+    [serializeNodes, serializeEdges]
   )
 
   /** Records the current state as an undo point. Call BEFORE mutating. */
@@ -1541,7 +1548,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       }
       // Never flush a board that did not load intact
       if (!savePausedRef.current) {
-        persistRef.current(previous, { nodes: serializeNodes(nodesRef.current), edges: edgesRef.current }, clearIntentRef.current)
+        persistRef.current(previous, { nodes: serializeNodes(nodesRef.current), edges: serializeEdges(edgesRef.current) }, clearIntentRef.current)
       }
     }
 
@@ -1622,7 +1629,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       )
 
       setNodes(restored)
-      setEdges(storedEdges)
+      // Saves from before serializeEdges existed may carry a selected edge
+      setEdges(serializeEdges(storedEdges))
       restoredRef.current = true
       setTimeout(() => fitViewRef.current?.(), 50)
     }
@@ -1647,7 +1655,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       loadedProjectRef.current = claim.loadedProject
       savePausedRef.current = claim.savePaused
     }
-  }, [projectId, makeContentTypeData, handleDeleteImage, makeStickyData, setNodes, setEdges, serializeNodes, clearCompare, clearIncomingTrace, cancelPendingDelete])
+  }, [projectId, makeContentTypeData, handleDeleteImage, makeStickyData, setNodes, setEdges, serializeNodes, serializeEdges, clearCompare, clearIncomingTrace, cancelPendingDelete])
 
   // Delete selected nodes/edges.
   //
@@ -1690,7 +1698,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         clearTimeout(saveTimerRef.current)
         saveTimerRef.current = null
       }
-      persist(target, { nodes: serializeNodes(nodesRef.current), edges: edgesRef.current }, clearIntentRef.current)
+      persist(target, { nodes: serializeNodes(nodesRef.current), edges: serializeEdges(edgesRef.current) }, clearIntentRef.current)
     }
 
     window.addEventListener('beforeunload', flush)
@@ -1700,7 +1708,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       window.removeEventListener('beforeunload', flush)
       window.removeEventListener('pagehide', flush)
     }
-  }, [serializeNodes, persist])
+  }, [serializeNodes, serializeEdges, persist])
 
   // Apply alignment snapping by correcting the position change before React
   // Flow commits it, rather than overriding position mid-drag (which fights

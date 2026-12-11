@@ -263,10 +263,12 @@ const browser = await launch()
 {
   const { context, page } = await openApp(browser, base, { hasTouch: true })
   const pageErrors = []
-  // Synthetic pointer events have no active pointer behind them, so a
-  // setPointerCapture(pointerId) in the row's pointerdown handler throws
-  // NotFoundError in Chrome. Reported as info, not as a failure: the real
-  // gesture never hits it.
+  // Synthetic pointer events have no active pointer behind them, so Chrome
+  // throws NotFoundError from any capture call made with their pointerId:
+  // the row's setPointerCapture (ours, already in a try/catch) and the
+  // releasePointerCapture in @xyflow/react's pane pointerup/pointercancel
+  // handlers, which run once selection-on-drag is enabled. Neither is
+  // reachable with a real finger. Reported as info, not as a failure.
   page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e)))
 
   check('touch context reports a touchscreen', (await page.evaluate(() => navigator.maxTouchPoints > 0)) === true)

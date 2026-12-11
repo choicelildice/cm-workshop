@@ -350,6 +350,29 @@ function FieldRowInner({
 // node's data and are stable across renders, so the shallow compare holds.
 const FieldRow = memo(FieldRowInner)
 
+/**
+ * The card's border and ring for whichever state wins, in priority order: the
+ * jump highlight, a pending compare or the incoming-trace subject, a field
+ * being dropped on it, a trace target (either direction), plain selection.
+ */
+function cardOutline(
+  data: ContentTypeNodeData,
+  dropTarget: boolean,
+  selected: boolean | undefined
+): { borderColor: string; boxShadow?: string } {
+  if (data.isJumpTarget) return { borderColor: '#CC4500', boxShadow: '0 0 0 3px #CC450055' }
+  if (data.isCompareSelected || data.isIncomingTraceSubject) {
+    return { borderColor: '#1773eb', boxShadow: '0 0 0 2px #1773eb, 0 0 0 4px #1773eb33' }
+  }
+  if (dropTarget) return { borderColor: '#1773eb', boxShadow: '0 0 0 2px #1773eb55' }
+  const trace = data.traceTargetColor ?? data.incomingTraceSourceColor
+  if (trace) return { borderColor: trace, boxShadow: `0 0 0 3px ${trace}40` }
+  // Lighter than compare's solid ring: this is what a drag or Backspace will
+  // act on, not a mode.
+  if (selected) return { borderColor: '#1773eb', boxShadow: '0 0 0 2px #1773eb80' }
+  return { borderColor: '#e5e7eb' }
+}
+
 function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
   const data = rawData as unknown as ContentTypeNodeData
 
@@ -461,33 +484,7 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
   return (
     <div
       className="rounded-lg overflow-visible shadow-md border bg-white transition-colors"
-      style={{
-        width: cardWidth,
-        borderColor: data.isJumpTarget
-          ? '#CC4500'
-          : data.isCompareSelected
-            ? '#1773eb'
-            : data.isIncomingTraceSubject
-              ? '#1773eb'
-              : dropTarget ? '#1773eb' : data.traceTargetColor ?? data.incomingTraceSourceColor ?? (selected ? '#1773eb' : '#e5e7eb'),
-        boxShadow: data.isJumpTarget
-          ? '0 0 0 3px #CC450055'
-          : data.isCompareSelected
-            ? '0 0 0 2px #1773eb, 0 0 0 4px #1773eb33'
-            : data.isIncomingTraceSubject
-              ? '0 0 0 2px #1773eb, 0 0 0 4px #1773eb33'
-              : dropTarget
-                ? '0 0 0 2px #1773eb55'
-                : data.traceTargetColor
-                  ? `0 0 0 3px ${data.traceTargetColor}40`
-                  : data.incomingTraceSourceColor
-                    ? `0 0 0 3px ${data.incomingTraceSourceColor}40`
-                    : selected
-                      // Lighter than compare's solid ring: this is what a
-                      // drag or Backspace will act on, not a mode.
-                      ? '0 0 0 2px #1773eb80'
-                      : undefined,
-      }}
+      style={{ width: cardWidth, ...cardOutline(data, dropTarget, selected) }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
