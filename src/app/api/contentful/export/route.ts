@@ -4,8 +4,14 @@ import { migrateFieldType } from '@/lib/field-type-meta'
 import { DISPLAY_FIELD_TYPES, supportsList, toCmaField, toId, uniqueId, type CmaField } from '@/lib/contentful-map'
 import type { FieldType } from '@/lib/types'
 
-/** Contentful space and environment ids, used as CMA path segments. */
-const CONTENTFUL_ID = /^[a-zA-Z0-9_-]+$/
+/**
+ * Contentful space and environment ids, used as CMA path segments. The CMA
+ * resource-id rule: letters, digits, `-`, `_` and `.`, 1 to 64 characters
+ * (environments are capped at 40, which the API itself enforces). The
+ * lookahead refuses `.` and `..`, which fetch would otherwise fold into the
+ * path as a traversal.
+ */
+const CONTENTFUL_ID = /^(?!\.+$)[a-zA-Z0-9_.-]{1,64}$/
 
 const CMA = 'https://api.contentful.com'
 
@@ -172,11 +178,10 @@ export async function POST(req: NextRequest) {
     if (!token || !spaceId) {
       return NextResponse.json({ error: 'token and spaceId are required' }, { status: 400 })
     }
-    // Both become path segments of CMA URLs below. Contentful ids are
-    // alphanumeric with dashes and underscores; anything else (a slash, a
-    // dot-dot, a query string) must not reach the path.
+    // Both become path segments of CMA URLs below; see CONTENTFUL_ID for
+    // the rule. A slash, a dot-dot, a query string must not reach the path.
     if (!CONTENTFUL_ID.test(spaceId) || !CONTENTFUL_ID.test(environmentId)) {
-      return NextResponse.json({ error: 'spaceId and environmentId may only contain letters, digits, - and _' }, { status: 400 })
+      return NextResponse.json({ error: 'spaceId and environmentId may only contain letters, digits, dots, - and _ (1 to 64 characters)' }, { status: 400 })
     }
     if (!nodes?.length) {
       return NextResponse.json({ error: 'No content types on the board to export' }, { status: 400 })
