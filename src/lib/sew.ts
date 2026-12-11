@@ -106,7 +106,7 @@ export function renderSewn(images: CanvasImageSource[], layout: SewLayout): stri
   const jpeg = layout.width * layout.height > JPEG_ABOVE_PIXELS
   const dataUrl = jpeg ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png')
   if (!dataUrl.startsWith('data:image/') || dataUrl.length < 64) {
-    throw new Error('The browser could not produce an image this large.')
+    throw new Error('The sewn image was too large for this browser to render. Nothing was changed.')
   }
   return dataUrl
 }
