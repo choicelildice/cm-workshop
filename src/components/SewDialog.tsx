@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X, Loader2 } from 'lucide-react'
 import { layoutSewn, maxOverlap, renderSewn } from '@/lib/sew'
 
@@ -31,7 +31,8 @@ const PREVIEW_WIDTH = 360
  */
 export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
   const [images, setImages] = useState<HTMLImageElement[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  // What went wrong, shown in place of the preview
+  const [failed, setFailed] = useState<string | null>(null)
   // Overlap of each piece with the one above, in common-width pixels
   const [overlaps, setOverlaps] = useState<number[]>(() => pieces.map(() => 0))
   const [active, setActive] = useState<number | null>(null)
@@ -52,7 +53,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
       )
     )
       .then((loaded) => { if (!cancelled) setImages(loaded) })
-      .catch(() => { if (!cancelled) setFailed(true) })
+      .catch(() => { if (!cancelled) setFailed('One of these images could not be read.') })
     return () => { cancelled = true }
   }, [pieces])
 
@@ -96,19 +97,31 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
   }
   const onPointerUp = () => { drag.current = null }
 
+  // The key listener is registered once and reads what changes through refs.
+  // Registered per render it was torn down and re-added whenever the parent
+  // re-rendered, and a listener added while a key event is being dispatched
+  // misses that event: an earlier Escape handler on the board updated state,
+  // the parent re-rendered mid-dispatch, and the dialog never saw its Escape.
+  const onCancelRef = useRef(onCancel)
+  const activeRef = useRef(active)
+  const nudgeRef = useRef(nudge)
+  useLayoutEffect(() => { onCancelRef.current = onCancel })
+  useLayoutEffect(() => { activeRef.current = active })
+  useLayoutEffect(() => { nudgeRef.current = nudge })
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') { onCancel(); return }
-      if (active === null || active === 0) return
+      if (e.key === 'Escape') { onCancelRef.current(); return }
+      const current = activeRef.current
+      if (current === null || current === 0) return
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()
         const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1)
-        nudge(active, step)
+        nudgeRef.current(current, step)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, nudge, onCancel])
+  }, [])
 
   function confirm() {
     if (!images || rendering) return
@@ -117,8 +130,8 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
     setTimeout(() => {
       try {
         onConfirm(renderSewn(images, layout))
-      } catch {
-        setFailed(true)
+      } catch (err) {
+        setFailed(err instanceof Error ? err.message : 'The sewn image could not be drawn.')
         setRendering(false)
       }
     }, 0)
@@ -144,7 +157,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
         </p>
 
         {failed ? (
-          <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">One of these images could not be read.</p>
+          <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{failed}</p>
         ) : !images ? (
           <p className="text-sm text-gray-500 flex items-center gap-2 py-6 justify-center">
             <Loader2 size={14} className="animate-spin" /> Preparing {pieces.length} screenshots…

@@ -1752,6 +1752,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // instead of destroying the selection.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      // The sew dialog owns the keyboard while open: Escape closes it, arrows
+      // nudge its pieces, and Backspace must not reach the selection behind it
+      if (sewing) return
       if (e.key === 'Escape') { setTracedFields([]); clearCompare(); clearIncomingTrace(); cancelPendingDelete(); return }
       if (e.key !== 'Backspace' && e.key !== 'Delete') return
 
@@ -1762,10 +1765,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return
       }
 
-      // Placement mode owns the keyboard until it resolves (Esc cancels), and
-      // so does the sew dialog: its pieces are the selection, and Backspace
-      // with a piece focused would delete them behind it
-      if (placement || sewing) return
+      // Placement mode owns the keyboard until it resolves (Esc cancels)
+      if (placement) return
 
       if (!deleteSelection()) return
       e.preventDefault()
