@@ -18,6 +18,10 @@
  *      right-drag and middle-drag pan
  *   i) a user past the tour sees the navigation notice once; dismissed, it
  *      stays away on reload
+ *   j) the selection toolbar: absent for one selected card, present for two;
+ *      Compare opens the comparison panel; Kind recolours every selected
+ *      card in one undo step; Duplicate copies them all and selects the
+ *      copies; Delete removes the selection
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -156,6 +160,33 @@ await page.locator('[title="Got it"]').click(); await page.waitForTimeout(200)
 check('i) notice dismissed', (await page.locator(HINT).count()) === 0)
 await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1200)
 check('i) notice stays away after reload', (await page.locator(HINT).count()) === 0)
+
+// j) the selection toolbar
+const TOOLBAR = '[data-testid="selection-toolbar"]'
+const tb = (label) => page.locator(`${TOOLBAR} button:has-text("${label}")`)
+a = await box(node('c1')); await page.mouse.click(a.x + a.width / 2, a.y + 12); await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+check('j) no toolbar for a single selected card', (await page.locator(TOOLBAR).isVisible().catch(() => false)) === false)
+await clipBoth()
+check('j) toolbar appears for two selected cards', await page.locator(TOOLBAR).isVisible())
+check('j) Compare offered for exactly two content types', (await tb('Compare').count()) === 1)
+await tb('Compare').click(); await page.waitForTimeout(300)
+check('j) Compare opens the comparison panel', (await page.locator('text=/\\bvs\\b/').count()) >= 1)
+await page.keyboard.press('Escape')
+const headerBg = (id) => page.evaluate((id) => getComputedStyle(document.querySelector(`.react-flow__node[data-id="${id}"] div.rounded-t-lg`)).backgroundColor, id)
+await tb('Kind').click(); await page.waitForTimeout(150)
+await page.locator(`${TOOLBAR} button:has-text("Assembly")`).click(); await page.waitForTimeout(300)
+check('j) Kind recolours both selected cards', (await headerBg('c1')) === 'rgb(255, 200, 53)' && (await headerBg('c2')) === 'rgb(255, 200, 53)', [await headerBg('c1'), await headerBg('c2')])
+await page.keyboard.press('Meta+z'); await page.waitForTimeout(300)
+check('j) ...in one undo step', (await headerBg('c1')) === 'rgb(15, 16, 66)' && (await headerBg('c2')) === 'rgb(15, 16, 66)')
+await clipBoth()
+const before = await count()
+await tb('Duplicate').click(); await page.waitForTimeout(400)
+check('j) Duplicate copies both cards', (await count()) === before + 2, await count())
+const copies = await page.evaluate(() => [...document.querySelectorAll('.react-flow__node.selected')].map((n) => n.textContent?.includes(' copy')))
+check('j) ...and the copies are the new selection', copies.length === 2 && copies.every(Boolean), copies)
+await tb('Delete').click(); await page.waitForTimeout(400)
+check('j) Delete removes the selection (the two empty copies, no confirm needed)', (await count()) === before, await count())
+check('j) toolbar gone once nothing is selected', (await page.locator(TOOLBAR).isVisible().catch(() => false)) === false)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

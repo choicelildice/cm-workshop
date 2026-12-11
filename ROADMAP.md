@@ -25,6 +25,16 @@ rather than letting it go stale.
   confirm; a tall merged PNG as a data URL can get big, so consider JPEG
   for photographic captures and cap the result's pixel height; and the
   compare/placement mouse handling must not fight the nudge drag.
+- **Compare three or more types at once.** Today's compare is a diff of two
+  cards: fields paired fuzzily by name, then shared / differs / unique to
+  each, laid out as two columns. With three or more that layout breaks, so
+  this is a different view: a matrix with one row per field, one column per
+  type, a badge where that type has the field, rows grouped into "in all",
+  "in some", "in one". That answers the workshop question directly (which
+  of Hero, Landing Page and Advertisement are doing the same job, and which
+  column is a subset of another's). The real work is generalising the
+  field pairing from pairs to groups. Entry point is the selection toolbar:
+  Compare opens the pair view for two, the matrix for more.
 - **Filter/focus mode.** A way to pick a working subset of content types and
   fade everything else, for boards too large to read as a whole. Contentful's
   own visualizer does something similar but doesn't let you choose the set
@@ -62,9 +72,13 @@ rather than letting it go stale.
   make room for that, panning moved off the left button: scroll moves the
   board, pinch or ⌘-scroll zooms, and Space+drag, right-drag or middle-drag
   pan freely for a mouse without a trackpad. Shift-drag still selects.
-  Anyone who already took the tour sees a one-time notice about the
-  change; new users meet it in the tour. Click-to-place and the pull from
-  the field library are untouched (Dec 2026)
+  With two or more things selected, a toolbar floats above them: Compare
+  when exactly two content types are selected (the same panel Cmd-click
+  opens), Set kind and Duplicate for any content types, Delete for anything;
+  batch actions are one undo step. Anyone who already took the tour sees a
+  one-time notice about the change; new users meet it in the tour.
+  Click-to-place and the pull from the field library are untouched
+  (Dec 2026)
 - Sticky and Upload Image moved out of the toolbar into the field library as
   a stack of notes and a photo frame you pull from, Miro-style: press, drag,
   the top note lifts and follows the pointer at board scale, landing where

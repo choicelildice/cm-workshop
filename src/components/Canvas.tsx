@@ -34,6 +34,7 @@ import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
+import SelectionToolbar from '@/components/SelectionToolbar'
 import { FIELD_TYPES } from '@/lib/field-types'
 import { type ToolDragKind } from '@/lib/field-library'
 import { DEFAULT_STICKY_COLOR } from '@/lib/sticky-colors'
@@ -304,6 +305,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     })
   }, [])
 
+  /** Both cards known at once, from the selection toolbar. */
+  const compareTypes = useCallback((a: string, b: string) => {
+    setTracedFields([])
+    setIncomingTraceId(null)
+    setCompareIds([a, b])
+  }, [])
+
   const handleTraceIncoming = useCallback((nodeId: string) => {
     // See handleTraceField above re: shared panel slot.
     setTracedFields([])
@@ -340,17 +348,24 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     [setNodes, mark]
   )
 
-  const handleSetTypeKind = useCallback(
-    (nodeId: string, kind?: ContentTypeKind) => {
+  /** One history entry however many cards change kind. */
+  const setKindForTypes = useCallback(
+    (nodeIds: string[], kind?: ContentTypeKind) => {
+      const ids = new Set(nodeIds)
       mark()
       setNodes((nds) =>
         nds.map((n) => {
-          if (n.id !== nodeId) return n
+          if (!ids.has(n.id)) return n
           return { ...n, data: { ...n.data, kind } }
         })
       )
     },
     [setNodes, mark]
+  )
+
+  const handleSetTypeKind = useCallback(
+    (nodeId: string, kind?: ContentTypeKind) => setKindForTypes([nodeId], kind),
+    [setKindForTypes]
   )
 
   const handleSetTypeEmoji = useCallback(
@@ -590,35 +605,41 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     (label: string, fields?: ContentField[], kind?: ContentTypeKind, emoji?: string) => ContentTypeNodeData
   >(() => { throw new Error('makeContentTypeData not ready yet') })
 
-  const handleDuplicateType = useCallback(
-    (nodeId: string) => {
-      const source = nodesRef.current.find((n) => n.id === nodeId)
-      if (!source || source.type !== 'contentType') return
+  /**
+   * One history entry however many cards are copied. The copies take over the
+   * selection, so a drag straight after moves the copies, not the originals.
+   */
+  const duplicateTypes = useCallback(
+    (nodeIds: string[]) => {
+      const all = nodesRef.current
+      const wanted = new Set(nodeIds)
+      const sources = all.filter((n) => wanted.has(n.id) && n.type === 'contentType')
+      if (sources.length === 0) return
       mark()
 
-      const d = source.data as unknown as ContentTypeNodeData
-      const existingLabels = new Set(
-        nodesRef.current
-          .filter((n) => n.type === 'contentType')
-          .map((n) => (n.data as unknown as ContentTypeNodeData).label)
+      const taken = new Set(
+        all.filter((n) => n.type === 'contentType').map((n) => (n.data as unknown as ContentTypeNodeData).label)
       )
-      let label = `${d.label} copy`
-      let i = 2
-      while (existingLabels.has(label)) label = `${d.label} copy ${i++}`
+      const copies: Node[] = sources.map((source) => {
+        const d = source.data as unknown as ContentTypeNodeData
+        let label = `${d.label} copy`
+        let i = 2
+        while (taken.has(label)) label = `${d.label} copy ${i++}`
+        taken.add(label)
 
-      const fields = d.fields.map((f) => ({ ...f, id: uuidv4() }))
-      const newId = uuidv4()
-      const data = makeContentTypeDataRef.current(label, fields, d.kind, d.emoji)
-      // Offset so the copy is visibly a new card, not stacked exactly on top
-      const position = { x: source.position.x + 40, y: source.position.y + 40 }
+        const fields = d.fields.map((f) => ({ ...f, id: uuidv4() }))
+        const data = makeContentTypeDataRef.current(label, fields, d.kind, d.emoji)
+        // Offset so the copy is visibly a new card, not stacked exactly on top
+        const position = { x: source.position.x + 40, y: source.position.y + 40 }
+        return { id: uuidv4(), type: 'contentType', position, selected: true, data: data as unknown as Record<string, unknown> }
+      })
 
-      setNodes((nds) => [
-        ...nds,
-        { id: newId, type: 'contentType', position, data: data as unknown as Record<string, unknown> },
-      ])
+      setNodes((nds) => [...nds.map((n) => (n.selected ? { ...n, selected: false } : n)), ...copies])
     },
     [setNodes, mark]
   )
+
+  const handleDuplicateType = useCallback((nodeId: string) => duplicateTypes([nodeId]), [duplicateTypes])
 
   const makeContentTypeData = useCallback(
     (label: string, fields: ContentField[] = [], kind?: ContentTypeKind, emoji?: string): ContentTypeNodeData => ({
@@ -1885,6 +1906,17 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
   // The traced field ids go only to the cards that own them, so a card can mark
   // its active rows without every card re-rendering on each trace.
+  // What the selection toolbar acts on. Derived from `nodes` directly: React
+  // Flow writes `selected` there, so there is no separate selection state.
+  const selectedNodeIds = nodes.filter((n) => n.selected).map((n) => n.id)
+  const selectedTypeIds = nodes.filter((n) => n.selected && n.type === 'contentType').map((n) => n.id)
+  const deleteSelection = useCallback(() => {
+    requestDelete(
+      new Set(nodesRef.current.filter((n) => n.selected).map((n) => n.id)),
+      new Set(edgesRef.current.filter((e) => e.selected).map((e) => e.id))
+    )
+  }, [requestDelete])
+
   const displayNodes = nodes.map((n) => {
     const dimmed = effectiveDimmedNodeIds?.has(n.id)
     const owned = tracedFields.filter((f) => f.nodeId === n.id)
@@ -1993,6 +2025,18 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         defaultEdgeOptions={{ interactionWidth: 0 }}
       >
         <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} />
+
+        {!isPlacing && (
+          <SelectionToolbar
+            nodeIds={selectedNodeIds}
+            typeIds={selectedTypeIds}
+            kinds={kinds}
+            onCompare={compareTypes}
+            onSetKind={setKindForTypes}
+            onDuplicate={duplicateTypes}
+            onDelete={deleteSelection}
+          />
+        )}
 
         {/* Alignment guides, drawn in flow space so they pan/zoom with the canvas */}
         <ViewportPortal>
