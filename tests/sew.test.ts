@@ -5,7 +5,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { layoutSewn, maxOverlap, MAX_SEWN_HEIGHT, MAX_SEWN_WIDTH } from '../src/lib/sew'
+import { layoutSewn, maxOverlap, flattenSewnRecord, MAX_SEWN_HEIGHT, MAX_SEWN_WIDTH } from '../src/lib/sew'
 
 test('equal widths stack edge to edge', () => {
   const l = layoutSewn([{ width: 400, height: 300 }, { width: 400, height: 500 }])
@@ -69,4 +69,31 @@ test('cap: false keeps the common-width geometry for a preview to scale from', (
   const l = layoutSewn(pieces, [], false)
   assert.deepEqual([l.width, l.height, l.scale], [1000, 10000, 1])
   assert.equal(l.tops[9], 9000)
+})
+
+const at = (x: number, y: number) => ({ x, y })
+
+test('plain inputs are recorded as themselves with the chosen overlaps', () => {
+  const r = flattenSewnRecord([{ id: 'a', label: 'a', position: at(0, 0) }, { id: 'b', label: 'b', position: at(0, 300) }], [0, 40], [1, 1])
+  assert.deepEqual(r, [{ id: 'a', label: 'a', position: at(0, 0), overlap: 0 }, { id: 'b', label: 'b', position: at(0, 300), overlap: 40 }])
+})
+
+test('a sewn input contributes its original pieces, never itself', () => {
+  const inner = [{ id: 'b', label: 'b', position: at(0, 300), overlap: 0 }, { id: 'c', label: 'c', position: at(0, 600), overlap: 30 }]
+  const r = flattenSewnRecord([{ id: 'a', label: 'a', position: at(0, 0) }, { id: 's2', label: 'sewn', position: at(0, 300), pieces: inner }], [0, 40], [1, 1])
+  assert.deepEqual(r.map((p) => p.id), ['a', 'b', 'c'])
+  assert.equal(r[1].overlap, 40, "the sewn input's first piece takes the overlap chosen in the dialog")
+  assert.equal(r[2].overlap, 30, 'pieces inside keep their own overlap')
+  assert.deepEqual(r[2].position, at(0, 600), 'original positions are kept, not the sewn image\'s')
+})
+
+test('inner overlaps are scaled by how much the sewn input was resized', () => {
+  const inner = [{ id: 'b', label: 'b', position: at(0, 0), overlap: 0 }, { id: 'c', label: 'c', position: at(0, 0), overlap: 30 }]
+  const r = flattenSewnRecord([{ id: 's2', label: 'sewn', position: at(0, 0), pieces: inner }], [0], [0.5])
+  assert.equal(r[1].overlap, 15)
+})
+
+test('an empty pieces list counts as a plain input', () => {
+  const r = flattenSewnRecord([{ id: 'x', label: 'x', position: at(1, 2), pieces: [] }], [0], [1])
+  assert.deepEqual(r, [{ id: 'x', label: 'x', position: at(1, 2), overlap: 0 }])
 })

@@ -110,3 +110,40 @@ export function renderSewn(images: CanvasImageSource[], layout: SewLayout): stri
   }
   return dataUrl
 }
+
+/** What a sewn image needs to know about one input to put the originals back. */
+export interface SewInput<P> {
+  id: string
+  label: string
+  position: { x: number; y: number }
+  /** Set when this input is itself a sewn image: its own recorded pieces. */
+  pieces?: P[]
+}
+
+/**
+ * The record a new sewn image carries, flattened: an input that is itself a
+ * sewn image contributes its original pieces, not itself, so unsewing always
+ * returns the true screenshots however many times they were sewn, and their
+ * blobs stay referenced. Each input's first piece takes the overlap chosen in
+ * the dialog; the pieces inside a sewn input keep their own overlaps, scaled
+ * by how much that input was resized in the new result (`scales[i]`, result
+ * pixels per input pixel), so a later "Edit seams" sees them in one unit.
+ */
+export function flattenSewnRecord<P extends { overlap: number; position: { x: number; y: number } }>(
+  inputs: SewInput<P>[],
+  overlaps: number[],
+  scales: number[]
+): (P | { id: string; label: string; position: { x: number; y: number }; overlap: number })[] {
+  const record: (P | { id: string; label: string; position: { x: number; y: number }; overlap: number })[] = []
+  inputs.forEach((input, i) => {
+    const outer = overlaps[i] ?? 0
+    if (input.pieces?.length) {
+      input.pieces.forEach((q, k) => {
+        record.push({ ...q, position: { ...q.position }, overlap: k === 0 ? outer : Math.round(q.overlap * (scales[i] ?? 1)) })
+      })
+    } else {
+      record.push({ id: input.id, label: input.label, position: { ...input.position }, overlap: outer })
+    }
+  })
+  return record
+}

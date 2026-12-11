@@ -36,6 +36,7 @@ import { compareContentTypes } from '@/lib/compare-types'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
 import SewDialog, { type SewPiece } from '@/components/SewDialog'
+import { flattenSewnRecord } from '@/lib/sew'
 import { FIELD_TYPES } from '@/lib/field-types'
 import { type ToolDragKind } from '@/lib/field-library'
 import { DEFAULT_STICKY_COLOR } from '@/lib/sticky-colors'
@@ -689,6 +690,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    * no longer can. Arrows into the sewn image move to the top piece. One undo
    * step.
    */
+  // A short notice at the bottom of the board, for things that are not
+  // errors but should not pass silently; clears itself.
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const showNotice = useCallback((text: string) => {
+    setNotice(text)
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = setTimeout(() => setNotice(null), 6000)
+  }, [])
+
   const unsewImage = useCallback(
     (nodeId: string) => {
       const sewn = nodesRef.current.find((n) => n.id === nodeId)
@@ -697,6 +708,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       Promise.all(pieces.map((p) => loadImage(p.id).catch(() => null))).then((urls) => {
         // The board may have moved on while the blobs loaded
         if (!nodesRef.current.some((n) => n.id === nodeId)) return
+        const missing = urls.filter((u) => !u).length
+        if (missing) {
+          showNotice(`${missing} of the ${pieces.length} original screenshots could not be found; they come back as empty frames.`)
+        }
         mark()
         const restored: Node[] = pieces.map((p, i) => {
           // Came out of IndexedDB, so it's already persisted
@@ -711,7 +726,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         setEdges((eds) => eds.map((e) => (e.target === nodeId ? { ...e, target: pieces[0].id } : e)))
       })
     },
-    [setNodes, setEdges, mark, handleDeleteImage]
+    [setNodes, setEdges, mark, handleDeleteImage, showNotice]
   )
 
   /**
@@ -722,7 +737,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    * or the undo history refers to them (see the image effect).
    */
   const confirmSew = useCallback(
-    (result: { dataUrl: string; overlaps: number[] }) => {
+    (result: { dataUrl: string; overlaps: number[]; scales: number[] }) => {
       const pieces = sewing
       setSewing(null)
       if (!pieces) return
@@ -732,12 +747,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       if (!top || originals.some((n) => !n)) return
       mark()
       const newId = uuidv4()
-      const record: SewnPiece[] = pieces.map((p, i) => ({
-        id: p.id,
-        label: p.label,
-        position: { ...originals[i]!.position },
-        overlap: result.overlaps[i] ?? 0,
-      }))
+      // Flattened: an input that is itself a sewn image contributes its
+      // original pieces, so unsewing always returns the true screenshots
+      const record: SewnPiece[] = flattenSewnRecord(
+        pieces.map((p, i) => {
+          const node = originals[i]!
+          return { id: p.id, label: p.label, position: node.position, pieces: (node.data as unknown as ImageNodeData).pieces }
+        }),
+        result.overlaps,
+        result.scales
+      )
       const data: ImageNodeData = {
         imageUrl: result.dataUrl,
         label: `Sewn from ${pieces.length} screenshots`,
@@ -1789,7 +1808,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       loadedProjectRef.current = claim.loadedProject
       savePausedRef.current = claim.savePaused
     }
-  }, [projectId, makeContentTypeData, handleDeleteImage, makeStickyData, setNodes, setEdges, serializeNodes, serializeEdges, clearCompare, clearIncomingTrace, cancelPendingDelete])
+  }, [projectId, makeContentTypeData, handleDeleteImage, unsewImage, makeStickyData, setNodes, setEdges, serializeNodes, serializeEdges, clearCompare, clearIncomingTrace, cancelPendingDelete])
 
   // Delete selected nodes/edges.
   //
@@ -2414,6 +2433,12 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
       {/* Prompt for the second pick, so a lone Cmd-click doesn't look like it
           did nothing. */}
+      {notice && (
+        <div className="absolute bottom-4 left-4 z-40 bg-white border border-amber-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-amber-800" role="status" data-testid="board-notice">
+          {notice}
+        </div>
+      )}
+
       {compareIds.length === 1 && !comparePair && (
         <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-gray-600">
           &#8984;-click another content type to compare &middot; Esc to cancel

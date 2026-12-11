@@ -20,6 +20,10 @@
  *      with their pictures, and removes the sewn image; undo re-sews
  *   j) Unsew from the image card works too; after a reload with the pieces
  *      back, the sewn image's blob is the one cleaned up
+ *   k) sewing a sewn image flattens: sew two, then sew that with the third,
+ *      reload, unsew, and all three originals come back
+ *   l) an original whose blob is gone comes back as an empty frame with a
+ *      notice saying so, and the others are intact
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -189,6 +193,43 @@ nodes = await imageNodes()
 check('j) after reload the three pieces persist and load', nodes.length === 3 && nodes.every((n) => n.w === 400 && n.h === 300), nodes)
 ids = await storedIds()
 check('j) the sewn image\'s blob is cleaned up once nothing refers to it', JSON.stringify(ids) === JSON.stringify(['i1', 'i2', 'i3']), ids)
+
+// k) nested: sew i1+i2, then that with i3, reload, unsew
+const selectBoxes = async (idsToSelect) => {
+  const boxes = await Promise.all(idsToSelect.map((id) => box(`${IMAGE_NODE}[data-id="${id}"]`)))
+  const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.height)), left = Math.min(...boxes.map((b) => b.x))
+  await page.mouse.move(left - 30, top - 30); await page.mouse.down(); await page.mouse.move(left + 30, bottom + 30, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300)
+}
+const sewSelection = async () => { await page.locator(`${TOOLBAR} button:has-text("Sew")`).click(); await page.waitForTimeout(600); await page.locator(`${DIALOG} button:has-text("Sew")`).click(); await page.waitForTimeout(1200) }
+await selectBoxes(['i1', 'i2']); await sewSelection()
+nodes = await imageNodes()
+const inner = nodes.find((n) => n.id !== 'i3')
+check('k) first sew: a sewn image and i3 remain', nodes.length === 2 && !!inner, nodes.map((n) => n.id))
+await selectBoxes([inner.id, 'i3']); await sewSelection()
+nodes = await imageNodes()
+check('k) second sew: one image, 400 x 900 (600 + 300, no nudge)', nodes.length === 1 && nodes[0].h === 900, nodes)
+const outer = nodes[0].id
+await page.waitForTimeout(800); await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(2500)
+ids = await storedIds()
+check('k) after reload the three original blobs are still kept (the inner sewn image\'s is not)', ['i1', 'i2', 'i3', outer].every((k) => ids.includes(k)) && !ids.includes(inner.id), ids)
+sewnBox = await box(`${IMAGE_NODE}[data-id="${outer}"]`)
+await page.mouse.click(sewnBox.x + sewnBox.width / 2, sewnBox.y + 12); await page.waitForTimeout(300)
+await page.locator(`${TOOLBAR} button:has-text("Unsew")`).click(); await page.waitForTimeout(1200)
+nodes = await imageNodes()
+check('k) unsew returns all three originals, not the inner sewn image', nodes.length === 3 && ['i1', 'i2', 'i3'].every((k) => nodes.some((n) => n.id === k && n.w === 400 && n.h === 300)), nodes)
+
+// l) a lost original: remove i2's blob by hand, sew all three, unsew
+await page.evaluate(() => new Promise((resolve) => { const req = indexedDB.open('cm-workshop', 1); req.onsuccess = () => { const tx = req.result.transaction('images', 'readwrite'); tx.objectStore('images').delete('i2'); tx.oncomplete = resolve } }))
+await selectBoxes(['i1', 'i2', 'i3']); await sewSelection()
+nodes = await imageNodes()
+check('l) sewn again', nodes.length === 1, nodes.map((n) => n.id))
+sewnBox = await box(`${IMAGE_NODE}[data-id="${nodes[0].id}"]`)
+await page.mouse.click(sewnBox.x + sewnBox.width / 2, sewnBox.y + 12); await page.waitForTimeout(300)
+await page.locator(`${TOOLBAR} button:has-text("Unsew")`).click(); await page.waitForTimeout(1200)
+nodes = await imageNodes()
+check('l) three come back, one as an empty frame', nodes.length === 3 && nodes.filter((n) => n.w === 400).length === 2 && nodes.some((n) => n.id === 'i2' && n.w === 0), nodes)
+const noticeText = await page.locator('[data-testid="board-notice"]').textContent().catch(() => '')
+check('l) a notice says one original could not be found', /1 of the 3 original screenshots could not be found/.test(noticeText ?? ''), noticeText)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

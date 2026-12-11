@@ -13,8 +13,11 @@ export interface SewPiece {
 interface Props {
   /** Top to bottom, already in the order they will be joined. */
   pieces: SewPiece[]
-  /** The joined image as a data URL, and each piece's overlap in its pixels. */
-  onConfirm: (result: { dataUrl: string; overlaps: number[] }) => void
+  /**
+   * The joined image as a data URL, each piece's overlap in the result's
+   * pixels, and each piece's scale (result pixels per piece pixel).
+   */
+  onConfirm: (result: { dataUrl: string; overlaps: number[]; scales: number[] }) => void
   onCancel: () => void
 }
 
@@ -132,6 +135,7 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
         onConfirm({
           dataUrl: renderSewn(images, layout),
           overlaps: overlaps.map((o, i) => (i === 0 ? 0 : Math.round(clampOverlap(i, o) * layout.scale))),
+          scales: images.map((img, i) => (img.naturalHeight > 0 ? layout.heights[i] / img.naturalHeight : 1)),
         })
       } catch (err) {
         setFailed(err instanceof Error ? err.message : 'The sewn image could not be drawn.')
