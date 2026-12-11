@@ -25,7 +25,7 @@ export default function ImageNode({ id, data: rawData }: NodeProps) {
         style={{ width: 8, height: 8, background: '#6B7280', border: '2px solid white' }}
       />
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from IndexedDB; nothing for next/image to optimise */}
       <img src={data.imageUrl} alt={data.label} className="w-full block" draggable={false} />
 
       <div className="px-2 py-1 bg-gray-50 border-t border-gray-100">
