@@ -56,6 +56,13 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Next.js 16.3.4 → 16.5.1 (GHSA-p3m5-59mp-jv5r, a CPU-exhaustion DoS against
+  App Router apps with a Server Action, which the login page is). Share links
+  too long for a URL fragment now store through the blob client's own
+  authentication, token or OIDC, so the long-lived read-write token can be
+  revoked without breaking them; Contentful space and environment ids are
+  checked against the CMA resource-id rule before they become API paths
+  (Dec 2026)
 - Fixed: a share link opened while logged out did nothing. The login page
   kept the board in the URL fragment, but the redirect after a correct code
   landed on the bare root and dropped it, so the recipient saw their own
