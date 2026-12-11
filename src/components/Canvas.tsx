@@ -63,7 +63,7 @@ interface CanvasProps {
     addImageNode: (file: File) => void
     addSticky: () => void
     /** Begin placing a sidebar board item that is being dragged with the button held. */
-    pullTool: (kind: ToolDragKind) => void
+    pullTool: (kind: ToolDragKind, at: { x: number; y: number }) => void
     arrangeBoard: () => { cycles: string[][]; orphans: number }
     arrangeByKind: () => { groups: number; unassigned: number }
     clearBoard: () => void
@@ -846,11 +846,18 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    * (back over the sidebar, outside the window) cancels. Reuses the same
    * placement mode as click-to-arm, so Esc, the ghost, and panOnDrag all
    * behave identically; only the completing gesture differs.
+   *
+   * The ghost is seeded from `at`, the pointer position that crossed the pull
+   * threshold, rather than left for the next pointermove. The placement
+   * effect only subscribes to moves once this state has committed, and a
+   * quick flick (one more move, then the release) could pass before then,
+   * leaving the pull with no ghost and no hint until release.
    */
-  const pullTool = useCallback((kind: ToolDragKind) => {
+  const pullTool = useCallback((kind: ToolDragKind, at: { x: number; y: number }) => {
     setPlacement(kind === 'sticky' ? { type: 'sticky' } : { type: 'imagePick' })
     setIsPulling(true)
-    setGhostPos(null)
+    const rect = containerRef.current?.getBoundingClientRect()
+    setGhostPos(rect ? { x: at.x - rect.left, y: at.y - rect.top, zoom: getZoomRef.current?.() ?? 1 } : null)
   }, [])
 
   // Enter placement mode for a content type

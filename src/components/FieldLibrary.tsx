@@ -128,7 +128,8 @@ function ToolItem({
   kind: ToolDragKind
   label: string
   onClick: () => void
-  onPull: (kind: ToolDragKind) => void
+  /** The pull has started; `at` is where the pointer is right now. */
+  onPull: (kind: ToolDragKind, at: { x: number; y: number }) => void
   dataTour?: string
 }) {
   const [lifted, setLifted] = useState(false)
@@ -161,7 +162,7 @@ function ToolItem({
     pressRef.current = null
     pulledRef.current = true
     setLifted(true)
-    onPull(kind)
+    onPull(kind, { x: e.clientX, y: e.clientY })
   }
 
   function onPointerUp() {
@@ -218,7 +219,7 @@ interface Props {
   onAddSticky: () => void
   onUploadImage: () => void
   /** Pointer has been dragged off a board item; Canvas takes over placement. */
-  onPullTool: (kind: ToolDragKind) => void
+  onPullTool: (kind: ToolDragKind, at: { x: number; y: number }) => void
 }
 
 // Floats over the canvas's top-left corner (see WorkshopApp.tsx) rather than
