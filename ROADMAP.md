@@ -72,10 +72,11 @@ rather than letting it go stale.
   make room for that, panning moved off the left button: scroll moves the
   board, pinch or ⌘-scroll zooms, and Space+drag, right-drag or middle-drag
   pan freely for a mouse without a trackpad. Shift-drag still selects.
-  With two or more things selected, a toolbar floats above them: Compare
-  when exactly two content types are selected (the same panel Cmd-click
-  opens), Set kind and Duplicate for any content types, Delete for anything;
-  batch actions are one undo step. Anyone who already took the tour sees a
+  Select anything and a toolbar floats above it: Compare when exactly two
+  content types are selected (the same panel Cmd-click opens), Set kind and
+  Duplicate for any content types, Delete for anything; batch actions are
+  one undo step. The header's hover icons stay for now; once the toolbar
+  has been lived with, they can thin out to rename and emoji. Anyone who already took the tour sees a
   one-time notice about the change; new users meet it in the tour.
   Click-to-place and the pull from the field library are untouched
   (Dec 2026)

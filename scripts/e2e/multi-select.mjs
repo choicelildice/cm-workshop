@@ -18,7 +18,7 @@
  *      right-drag and middle-drag pan
  *   i) a user past the tour sees the navigation notice once; dismissed, it
  *      stays away on reload
- *   j) the selection toolbar: absent for one selected card, present for two;
+ *   j) the selection toolbar: present for one selected card and for two;
  *      Compare opens the comparison panel; Kind recolours every selected
  *      card in one undo step; Duplicate copies them all and selects the
  *      copies; Delete removes the selection
@@ -164,8 +164,13 @@ check('i) notice stays away after reload', (await page.locator(HINT).count()) ==
 // j) the selection toolbar
 const TOOLBAR = '[data-testid="selection-toolbar"]'
 const tb = (label) => page.locator(`${TOOLBAR} button:has-text("${label}")`)
-a = await box(node('c1')); await page.mouse.click(a.x + a.width / 2, a.y + 12); await page.keyboard.press('Escape'); await page.waitForTimeout(200)
-check('j) no toolbar for a single selected card', (await page.locator(TOOLBAR).isVisible().catch(() => false)) === false)
+// A plain header click selects the card (and starts a trace); Escape then
+// clears both, so the toolbar is checked before it.
+a = await box(node('c1')); await page.mouse.click(a.x + a.width / 2, a.y + 12); await page.waitForTimeout(200)
+check('j) toolbar shows for a single selected card', await page.locator(TOOLBAR).isVisible())
+check('j) ...without Compare, which needs two content types', (await tb('Compare').count()) === 0)
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+check('j) Escape clears the selection and the toolbar', (await page.locator(TOOLBAR).isVisible().catch(() => false)) === false)
 await clipBoth()
 check('j) toolbar appears for two selected cards', await page.locator(TOOLBAR).isVisible())
 check('j) Compare offered for exactly two content types', (await tb('Compare').count()) === 1)

@@ -18,17 +18,18 @@ interface Props {
 }
 
 /**
- * What you can do with a selection, floating above it, Miro-style. Shown only
- * for two or more selected items: a single card already carries these actions
- * on its header, and a plain click on a header selects the card while it
- * traces, so a toolbar for one would pop up on every trace.
+ * What you can do with a selection, floating above it, Miro-style. Shown for
+ * anything selected, one card included: a card's header still carries these
+ * actions on hover, but the toolbar is the first place a new user sees them.
+ * It appears on a plain header click too, since that selects the card while
+ * it traces; that is how Miro behaves and it keeps one rule for any count.
  *
  * React Flow's NodeToolbar positions over the union of the nodes and stays
  * screen-sized while the board zooms.
  */
 export default function SelectionToolbar({ nodeIds, typeIds, kinds, onCompare, onSetKind, onDuplicate, onDelete }: Props) {
   const [kindOpen, setKindOpen] = useState(false)
-  const visible = nodeIds.length >= 2
+  const visible = nodeIds.length >= 1
   // Closes with the selection it was opened for
   const selectionKey = nodeIds.join(',')
   const [openedFor, setOpenedFor] = useState(selectionKey)
