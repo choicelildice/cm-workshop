@@ -161,6 +161,13 @@ rather than letting it go stale.
 
 ## Later / under consideration
 
+- **Unsew puts arrows back on the piece they pointed at.** Sewing moves an
+  arrow into any piece onto the sewn image; unsewing today lands it on the
+  top piece even if it pointed at a middle one, because the record stores
+  no edge targets. Decision: the sewn image's record gains an optional
+  per-edge "piece it pointed at", written at sew time and read at unsew,
+  so arrows return where they were. Old records without it keep today's
+  behaviour.
 - Outside-click handling on the remaining card-level popovers (field-type
   picker, color picker, emoji picker inside a content type card) — these
   don't yet close on an outside click at all, unlike the toolbar dropdowns.

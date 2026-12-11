@@ -11,6 +11,7 @@ import {
   useNodesState,
   useEdgesState,
   useReactFlow,
+  useStoreApi,
   ViewportPortal,
   SelectionMode,
   getNodesBounds,
@@ -118,13 +119,16 @@ function FlowControls({
   jumpToRef,
   screenToFlowRef,
   getZoomRef,
+  dropSelectionRectRef,
 }: {
   fitViewRef: React.MutableRefObject<(() => void) | null>
   jumpToRef: React.MutableRefObject<((nodeId: string) => void) | null>
   screenToFlowRef: React.MutableRefObject<((pos: { x: number; y: number }) => { x: number; y: number }) | null>
   getZoomRef: React.MutableRefObject<(() => number) | null>
+  dropSelectionRectRef: React.MutableRefObject<(() => void) | null>
 }) {
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getZoom } = useReactFlow()
+  const store = useStoreApi()
 
   useEffect(() => {
     fitViewRef.current = () => fitView({ padding: 0.2 })
@@ -138,7 +142,13 @@ function FlowControls({
       fitView({ nodes: [{ id: nodeId }], duration: 400, padding: '160px', minZoom: 0.5, maxZoom: 1.25 })
     screenToFlowRef.current = screenToFlowPosition
     getZoomRef.current = getZoom
-  }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef])
+    // After a box selection React Flow draws a rectangle over the selected
+    // nodes (it is how the group is dragged) and keeps it until the next
+    // click. When the board replaces the selection itself (a sew, an unsew, a
+    // duplicate), that rectangle would sit over the new nodes and take their
+    // hover, so it is dropped; the new nodes stay selected.
+    dropSelectionRectRef.current = () => store.setState({ nodesSelectionActive: false })
+  }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef, store, dropSelectionRectRef])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -225,6 +235,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const containerRef = useRef<HTMLDivElement>(null)
   const screenToFlowRef = useRef<((pos: { x: number; y: number }) => { x: number; y: number }) | null>(null)
   const getZoomRef = useRef<(() => number) | null>(null)
+  const dropSelectionRectRef = useRef<(() => void) | null>(null)
 
   // pushHistory is defined further down (it needs serializeNodes), so handlers
   // above it call through this ref.
@@ -656,6 +667,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       })
 
       setNodes((nds) => [...nds.map((n) => (n.selected ? { ...n, selected: false } : n)), ...copies])
+      dropSelectionRectRef.current?.()
     },
     [setNodes, mark]
   )
@@ -724,6 +736,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           ...restored,
         ])
         setEdges((eds) => eds.map((e) => (e.target === nodeId ? { ...e, target: pieces[0].id } : e)))
+        dropSelectionRectRef.current?.()
       })
     },
     [setNodes, setEdges, mark, handleDeleteImage, showNotice]
@@ -780,6 +793,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         }
         return out
       })
+      dropSelectionRectRef.current?.()
     },
     [sewing, setNodes, setEdges, mark, handleDeleteImage, unsewImage]
   )
@@ -2217,7 +2231,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
            clickable via their visible stroke (see globals.css). */
         defaultEdgeOptions={{ interactionWidth: 0 }}
       >
-        <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} />
+        <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} dropSelectionRectRef={dropSelectionRectRef} />
 
         {!isPlacing && (
           <SelectionToolbar

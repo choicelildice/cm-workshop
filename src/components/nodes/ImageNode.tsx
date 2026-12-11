@@ -21,6 +21,10 @@ export default function ImageNode({ id, data: rawData, selected }: NodeProps) {
         boxShadow: selected ? '0 0 0 2px #1773eb80' : undefined,
       }}
       onMouseEnter={() => setHovered(true)}
+      // An image that appears under a resting pointer (a sewn result replacing
+      // the pieces) gets no mouseenter until the pointer leaves and returns;
+      // the first move inside it counts as arriving.
+      onMouseMove={() => { if (!hovered) setHovered(true) }}
       onMouseLeave={() => setHovered(false)}
     >
       <Handle

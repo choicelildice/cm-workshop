@@ -142,6 +142,10 @@ check('d) one image remains', nodes.length === 1, nodes)
 check('d) it is 400 x 860 and selected', nodes[0]?.w === 400 && nodes[0]?.h === 860 && nodes[0]?.selected, nodes[0])
 check('d) it is labelled as sewn', /Sewn from 3 screenshots/.test(nodes[0]?.label ?? ''), nodes[0]?.label)
 const sewnId = nodes[0]?.id
+// The result appeared under the pointer; moving within it must show the hover buttons without leaving first
+const fresh = await box(`${IMAGE_NODE}[data-id="${sewnId}"]`)
+await page.mouse.move(fresh.x + fresh.width / 2, fresh.y + fresh.height / 2); await page.mouse.move(fresh.x + fresh.width / 2 + 5, fresh.y + fresh.height / 2 + 5); await page.waitForTimeout(200)
+check('d) hovering the fresh result shows its Unsew and Remove buttons', (await page.locator(`${IMAGE_NODE}[data-id="${sewnId}"] [title^="Unsew into"]`).count()) === 1 && (await page.locator(`${IMAGE_NODE}[data-id="${sewnId}"] [title="Remove image"]`).count()) === 1)
 
 // e) blobs
 await page.waitForTimeout(800)
