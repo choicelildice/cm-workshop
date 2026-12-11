@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/require-auth'
 import { fromCmaField } from '@/lib/contentful-map'
 
+/** Contentful space and environment ids, used as CMA path segments. */
+const CONTENTFUL_ID = /^[a-zA-Z0-9_-]+$/
+
 const CMA = 'https://api.contentful.com'
 
 interface CmaFieldRaw {
@@ -77,6 +80,12 @@ export async function POST(req: NextRequest) {
 
     if (!token || !spaceId) {
       return NextResponse.json({ error: 'token and spaceId are required' }, { status: 400 })
+    }
+    // Both become path segments of CMA URLs below. Contentful ids are
+    // alphanumeric with dashes and underscores; anything else (a slash, a
+    // dot-dot, a query string) must not reach the path.
+    if (!CONTENTFUL_ID.test(spaceId) || !CONTENTFUL_ID.test(environmentId)) {
+      return NextResponse.json({ error: 'spaceId and environmentId may only contain letters, digits, - and _' }, { status: 400 })
     }
 
     const base = `/spaces/${spaceId}/environments/${environmentId}`

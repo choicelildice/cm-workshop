@@ -4,6 +4,9 @@ import { migrateFieldType } from '@/lib/field-type-meta'
 import { DISPLAY_FIELD_TYPES, supportsList, toCmaField, toId, uniqueId, type CmaField } from '@/lib/contentful-map'
 import type { FieldType } from '@/lib/types'
 
+/** Contentful space and environment ids, used as CMA path segments. */
+const CONTENTFUL_ID = /^[a-zA-Z0-9_-]+$/
+
 const CMA = 'https://api.contentful.com'
 
 interface ExportField { id: string; name: string; type: string; required: boolean; isArray: boolean; localized?: boolean }
@@ -168,6 +171,12 @@ export async function POST(req: NextRequest) {
 
     if (!token || !spaceId) {
       return NextResponse.json({ error: 'token and spaceId are required' }, { status: 400 })
+    }
+    // Both become path segments of CMA URLs below. Contentful ids are
+    // alphanumeric with dashes and underscores; anything else (a slash, a
+    // dot-dot, a query string) must not reach the path.
+    if (!CONTENTFUL_ID.test(spaceId) || !CONTENTFUL_ID.test(environmentId)) {
+      return NextResponse.json({ error: 'spaceId and environmentId may only contain letters, digits, - and _' }, { status: 400 })
     }
     if (!nodes?.length) {
       return NextResponse.json({ error: 'No content types on the board to export' }, { status: 400 })
