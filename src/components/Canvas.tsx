@@ -1524,7 +1524,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
     saveTimerRef.current = setTimeout(() => {
       const allowEmpty = clearIntentRef.current
-      persist(target, { nodes: serializeNodes(nodes), edges }, allowEmpty)
+      persist(target, { nodes: serializeNodes(nodes), edges: serializeEdges(edges) }, allowEmpty)
       clearIntentRef.current = false
       saveTimerRef.current = null
     }, 400)
@@ -1532,7 +1532,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     }
-  }, [nodes, edges, serializeNodes, persist])
+  }, [nodes, edges, serializeNodes, serializeEdges, persist])
 
   // Load the active project; on switch, flush the outgoing one first
   useEffect(() => {
