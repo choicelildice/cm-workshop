@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { NodeToolbar, Position } from '@xyflow/react'
-import { Columns2, Copy, Palette, Trash2, GalleryVertical } from 'lucide-react'
+import { Columns2, Copy, Palette, Trash2, GalleryVertical, Scissors } from 'lucide-react'
 import type { ContentTypeKind, KindDef } from '@/lib/field-type-meta'
 
 interface Props {
@@ -12,6 +12,8 @@ interface Props {
   typeIds: string[]
   /** The images among them. */
   imageIds: string[]
+  /** The images among them that were made by sewing. */
+  sewnIds: string[]
   kinds: KindDef[]
   onCompare: (a: string, b: string) => void
   onSetKind: (ids: string[], kind?: ContentTypeKind) => void
@@ -19,6 +21,8 @@ interface Props {
   onDelete: () => void
   /** Join two or more selected screenshots into one tall image. */
   onSew: (imageIds: string[]) => void
+  /** Put a sewn image's original screenshots back. */
+  onUnsew: (imageId: string) => void
 }
 
 /**
@@ -31,7 +35,7 @@ interface Props {
  * React Flow's NodeToolbar positions over the union of the nodes and stays
  * screen-sized while the board zooms.
  */
-export default function SelectionToolbar({ nodeIds, typeIds, imageIds, kinds, onCompare, onSetKind, onDuplicate, onDelete, onSew }: Props) {
+export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, kinds, onCompare, onSetKind, onDuplicate, onDelete, onSew, onUnsew }: Props) {
   // Canvas keys this component on the selection, so the menu state starts
   // closed for every new selection without any bookkeeping here.
   const [kindOpen, setKindOpen] = useState(false)
@@ -71,6 +75,11 @@ export default function SelectionToolbar({ nodeIds, typeIds, imageIds, kinds, on
         {imageIds.length >= 2 && (
           <button className={button} onClick={() => onSew(imageIds)} title="Join these screenshots into one tall image">
             <GalleryVertical size={13} /> Sew
+          </button>
+        )}
+        {sewnIds.length === 1 && imageIds.length === 1 && (
+          <button className={button} onClick={() => onUnsew(sewnIds[0])} title="Put the original screenshots back">
+            <Scissors size={13} /> Unsew
           </button>
         )}
         <button className={`${button} hover:bg-red-50 hover:text-red-600`} onClick={onDelete} title="Delete the selection (Backspace)">

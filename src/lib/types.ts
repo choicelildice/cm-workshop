@@ -86,10 +86,27 @@ export interface ContentTypeNodeData {
   incomingTraceSourceColor?: string
 }
 
+/** One original screenshot a sewn image was made from, enough to put it back. */
+export interface SewnPiece {
+  id: string
+  label: string
+  position: { x: number; y: number }
+  /** Overlap with the piece above, in the sewn image's own pixels. */
+  overlap: number
+}
+
 export interface ImageNodeData {
   imageUrl: string
   label: string
+  /**
+   * Set on an image made by sewing: what it was made from, so it can be
+   * unsewn (and, later, have its seams edited). Optional: images saved before
+   * sewing existed have none and are plain images.
+   */
+  pieces?: SewnPiece[]
   onDelete: (nodeId: string) => void
+  /** Puts the pieces back and removes this image. Only meaningful with `pieces`. */
+  onUnsew?: (nodeId: string) => void
 }
 
 export interface StickyNodeData {

@@ -70,6 +70,16 @@ expectOk('identical boards', board([contentType()]), board([clone(contentType())
 }
 
 {
+  // A sewn image's record of its pieces is board content and must round-trip
+  const sewn = { id: 'sw', type: 'image', position: { x: 0, y: 0 }, data: { label: 'Sewn from 2 screenshots', pieces: [
+    { id: 'p1', label: 'a.png', position: { x: 0, y: 0 }, overlap: 0 }, { id: 'p2', label: 'b.png', position: { x: 0, y: 300 }, overlap: 40 },
+  ] } }
+  expectOk('a sewn image keeps its pieces record', board([sewn]), board([clone(sewn)]))
+  const lost = clone(sewn); delete (lost.data as Rec).pieces
+  expectCaught('a load that drops the pieces record is caught', board([sewn]), board([lost]))
+}
+
+{
   // Saves from before serializeNodes stripped React Flow's selection flag
   const stored = clone(contentType())
   stored.selected = true

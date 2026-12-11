@@ -13,8 +13,8 @@ export interface SewPiece {
 interface Props {
   /** Top to bottom, already in the order they will be joined. */
   pieces: SewPiece[]
-  /** The joined image as a data URL. */
-  onConfirm: (dataUrl: string) => void
+  /** The joined image as a data URL, and each piece's overlap in its pixels. */
+  onConfirm: (result: { dataUrl: string; overlaps: number[] }) => void
   onCancel: () => void
 }
 
@@ -129,7 +129,10 @@ export default function SewDialog({ pieces, onConfirm, onCancel }: Props) {
     // Let the button repaint before a large canvas is drawn
     setTimeout(() => {
       try {
-        onConfirm(renderSewn(images, layout))
+        onConfirm({
+          dataUrl: renderSewn(images, layout),
+          overlaps: overlaps.map((o, i) => (i === 0 ? 0 : Math.round(clampOverlap(i, o) * layout.scale))),
+        })
       } catch (err) {
         setFailed(err instanceof Error ? err.message : 'The sewn image could not be drawn.')
         setRendering(false)

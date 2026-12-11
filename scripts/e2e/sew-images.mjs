@@ -15,7 +15,11 @@
  *      fallback: no live node to copy the image from)
  *   g) redo restores the sewn image
  *   h) after a reload the sewn image is still there and loads, and the
- *      originals' blobs are gone once nothing refers to them
+ *      originals' blobs are still kept: the sewn image records them
+ *   i) Unsew from the toolbar puts the three pieces back where they were,
+ *      with their pictures, and removes the sewn image; undo re-sews
+ *   j) Unsew from the image card works too; after a reload with the pieces
+ *      back, the sewn image's blob is the one cleaned up
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -95,6 +99,8 @@ const imageNodes = () => page.evaluate(() => [...document.querySelectorAll('.rea
 }))
 
 check('seed: three images load with their pictures', (await imageNodes()).every((n) => n.w === 400 && n.h === 300), await imageNodes())
+const transforms = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.react-flow__node-image')].map((n) => [n.dataset.id, n.style.transform])))
+const seedTransforms = await transforms()
 
 // a) box-select the three images (start on empty canvas, left of them)
 const first = await box(`${IMAGE_NODE}[data-id="i1"]`), last = await box(`${IMAGE_NODE}[data-id="i3"]`)
@@ -156,7 +162,33 @@ await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeo
 nodes = await imageNodes()
 check('h) after reload the sewn image is there and loads', nodes.length === 1 && nodes[0].id === sewnId && nodes[0].w === 400 && nodes[0].h === 860, nodes)
 ids = await storedIds()
-check('h) originals\' blobs are gone once nothing refers to them', ids.length === 1 && ids[0] === sewnId, ids)
+check('h) originals\' blobs are kept: the sewn image records them', ['i1', 'i2', 'i3', sewnId].every((k) => ids.includes(k)) && ids.length === 4, ids)
+
+// i) unsew from the toolbar
+let sewnBox = await box(`${IMAGE_NODE}[data-id="${sewnId}"]`)
+await page.mouse.click(sewnBox.x + sewnBox.width / 2, sewnBox.y + 12); await page.waitForTimeout(300)
+const unsew = page.locator(`${TOOLBAR} button:has-text("Unsew")`)
+check('i) toolbar offers Unsew for a sewn image', (await unsew.count()) === 1)
+await unsew.click(); await page.waitForTimeout(1200)
+nodes = await imageNodes()
+check('i) three pieces are back with their pictures', nodes.length === 3 && nodes.every((n) => ['i1', 'i2', 'i3'].includes(n.id) && n.w === 400 && n.h === 300), nodes)
+check('i) ...at their original positions, selected', JSON.stringify(await transforms()) === JSON.stringify(seedTransforms) && nodes.every((n) => n.selected), await transforms())
+await page.keyboard.press('Meta+z'); await page.waitForTimeout(1000)
+nodes = await imageNodes()
+check('i) undo re-sews', nodes.length === 1 && nodes[0].id === sewnId && nodes[0].h === 860, nodes)
+
+// j) unsew from the card's own button, then reload
+sewnBox = await box(`${IMAGE_NODE}[data-id="${sewnId}"]`)
+await page.mouse.move(sewnBox.x + sewnBox.width / 2, sewnBox.y + sewnBox.height / 2); await page.waitForTimeout(200)
+await page.locator(`${IMAGE_NODE}[data-id="${sewnId}"] [title^="Unsew into"]`).click({ force: true }); await page.waitForTimeout(1200)
+nodes = await imageNodes()
+check('j) the card\'s Unsew button puts the pieces back', nodes.length === 3 && nodes.every((n) => n.w === 400), nodes)
+await page.waitForTimeout(800)
+await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(2500)
+nodes = await imageNodes()
+check('j) after reload the three pieces persist and load', nodes.length === 3 && nodes.every((n) => n.w === 400 && n.h === 300), nodes)
+ids = await storedIds()
+check('j) the sewn image\'s blob is cleaned up once nothing refers to it', JSON.stringify(ids) === JSON.stringify(['i1', 'i2', 'i3']), ids)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

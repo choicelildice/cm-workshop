@@ -307,9 +307,10 @@ export function setCurrentProjectId(id: string): void {
 }
 
 /**
- * Every image node id referenced by ANY project. Blob cleanup must use this
- * rather than the open board, or switching projects would delete the images
- * belonging to all the others.
+ * Every image blob id referenced by ANY project: each image node, and the
+ * original pieces a sewn image records so it can be unsewn. Blob cleanup must
+ * use this rather than the open board, or switching projects would delete the
+ * images belonging to all the others.
  */
 export function allImageNodeIds(): Set<string> {
   const ids = new Set<string>()
@@ -317,8 +318,10 @@ export function allImageNodeIds(): Set<string> {
   for (const id of allBoardIds()) {
     const data = loadProjectData(id)
     if (!data?.nodes) continue
-    for (const n of data.nodes as { id?: string; type?: string }[]) {
-      if (n?.type === 'image' && n.id) ids.add(n.id)
+    for (const n of data.nodes as { id?: string; type?: string; data?: { pieces?: { id?: string }[] } }[]) {
+      if (n?.type !== 'image' || !n.id) continue
+      ids.add(n.id)
+      for (const p of n.data?.pieces ?? []) if (p?.id) ids.add(p.id)
     }
   }
   return ids

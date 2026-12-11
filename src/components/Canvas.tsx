@@ -26,7 +26,7 @@ import ContentTypeNode from './nodes/ContentTypeNode'
 import ImageNode, { IMAGE_NODE_WIDTH } from './nodes/ImageNode'
 import StickyNode from './nodes/StickyNode'
 import AddFieldModal from './AddFieldModal'
-import { ContentField, ContentTypeNodeData, ImageNodeData, StickyNodeData } from '@/lib/types'
+import { ContentField, ContentTypeNodeData, ImageNodeData, SewnPiece, StickyNodeData } from '@/lib/types'
 import { migrateFieldType, type ContentTypeKind, type KindDef } from '@/lib/field-type-meta'
 import { saveImage, loadImage, deleteImages, listImageIds } from '@/lib/image-store'
 import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
@@ -682,26 +682,68 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   }, [])
 
   /**
+   * The reverse of sewing: the original screenshots come back where they were,
+   * selected, and the sewn image goes. Their blobs are still in IndexedDB
+   * because cleanup keeps every piece a sewn image records (see the image
+   * effect and allImageNodeIds), so this works after a reload too, when undo
+   * no longer can. Arrows into the sewn image move to the top piece. One undo
+   * step.
+   */
+  const unsewImage = useCallback(
+    (nodeId: string) => {
+      const sewn = nodesRef.current.find((n) => n.id === nodeId)
+      const pieces = (sewn?.data as unknown as ImageNodeData | undefined)?.pieces
+      if (!sewn || !pieces?.length) return
+      Promise.all(pieces.map((p) => loadImage(p.id).catch(() => null))).then((urls) => {
+        // The board may have moved on while the blobs loaded
+        if (!nodesRef.current.some((n) => n.id === nodeId)) return
+        mark()
+        const restored: Node[] = pieces.map((p, i) => {
+          // Came out of IndexedDB, so it's already persisted
+          if (urls[i]) savedImagesRef.current.add(p.id)
+          const data: ImageNodeData = { imageUrl: urls[i] ?? '', label: p.label, onDelete: handleDeleteImage }
+          return { id: p.id, type: 'image', position: { ...p.position }, selected: true, data: data as unknown as Record<string, unknown> }
+        })
+        setNodes((nds) => [
+          ...nds.filter((n) => n.id !== nodeId).map((n) => (n.selected ? { ...n, selected: false } : n)),
+          ...restored,
+        ])
+        setEdges((eds) => eds.map((e) => (e.target === nodeId ? { ...e, target: pieces[0].id } : e)))
+      })
+    },
+    [setNodes, setEdges, mark, handleDeleteImage]
+  )
+
+  /**
    * One image replaces the pieces, sitting where the top piece was, and takes
-   * over the selection. Arrows into any piece move to the new image. The
-   * pieces' blobs stay in IndexedDB for as long as undo can bring them back:
-   * blob cleanup keeps every image id the history still refers to (see the
-   * image effect), so undo restores the originals with their pictures intact.
+   * over the selection. Arrows into any piece move to the new image. The new
+   * image records what it was made from (ids, positions, overlaps), so it can
+   * be unsewn; the pieces' blobs stay in IndexedDB for as long as that record
+   * or the undo history refers to them (see the image effect).
    */
   const confirmSew = useCallback(
-    (dataUrl: string) => {
+    (result: { dataUrl: string; overlaps: number[] }) => {
       const pieces = sewing
       setSewing(null)
       if (!pieces) return
       const ids = new Set(pieces.map((p) => p.id))
-      const top = nodesRef.current.find((n) => n.id === pieces[0].id)
-      if (!top) return
+      const originals = pieces.map((p) => nodesRef.current.find((n) => n.id === p.id))
+      const top = originals[0]
+      if (!top || originals.some((n) => !n)) return
       mark()
       const newId = uuidv4()
+      const record: SewnPiece[] = pieces.map((p, i) => ({
+        id: p.id,
+        label: p.label,
+        position: { ...originals[i]!.position },
+        overlap: result.overlaps[i] ?? 0,
+      }))
       const data: ImageNodeData = {
-        imageUrl: dataUrl,
+        imageUrl: result.dataUrl,
         label: `Sewn from ${pieces.length} screenshots`,
+        pieces: record,
         onDelete: handleDeleteImage,
+        onUnsew: unsewImage,
       }
       setNodes((nds) => [
         ...nds.filter((n) => !ids.has(n.id)).map((n) => (n.selected ? { ...n, selected: false } : n)),
@@ -720,7 +762,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         return out
       })
     },
-    [sewing, setNodes, setEdges, mark, handleDeleteImage]
+    [sewing, setNodes, setEdges, mark, handleDeleteImage, unsewImage]
   )
 
   const makeContentTypeData = useCallback(
@@ -1408,12 +1450,18 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       // newest images may not be written to the project record yet). Scoping
       // this to the current board would delete other projects' images.
       const keep = allImageNodeIds()
-      imageNodes.forEach((n) => keep.add(n.id))
-      // ...and anything undo or redo could bring back (a sewn board's
-      // original pieces, a deleted image), or restoring it would show an
-      // empty frame. Only ever widens the set.
+      // The open board (whose newest images may not be saved yet), each sewn
+      // image's recorded pieces (so it can be unsewn after a reload), and
+      // anything undo or redo could bring back (a deleted image, a sewn
+      // board's originals), or restoring it would show an empty frame. Only
+      // ever widens the set.
+      const keepImage = (n: Node) => {
+        keep.add(n.id)
+        for (const p of (n.data as unknown as ImageNodeData).pieces ?? []) keep.add(p.id)
+      }
+      imageNodes.forEach(keepImage)
       for (const snap of [...undoStackRef.current, ...redoStackRef.current]) {
-        for (const n of snap.nodes) if (n.type === 'image') keep.add(n.id)
+        for (const n of snap.nodes) if (n.type === 'image') keepImage(n)
       }
 
       const stale = storedIds.filter((id) => !keep.has(id))
@@ -1461,8 +1509,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           return { ...n, data: rest }
         }
         if (n.type === 'image') {
-          const { onDelete, imageUrl, ...rest } = n.data as unknown as ImageNodeData
-          void onDelete; void imageUrl
+          const { onDelete, onUnsew, imageUrl, ...rest } = n.data as unknown as ImageNodeData
+          void onDelete; void onUnsew; void imageUrl
           return { ...n, data: rest }
         }
         if (n.type === 'sticky') {
@@ -1523,7 +1571,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           // node, since the blob itself never changes once created.
           const live = nodesRef.current.find((x) => x.id === n.id)
           const imageUrl = (live?.data as unknown as ImageNodeData | undefined)?.imageUrl ?? ''
-          return { ...n, data: { ...n.data, imageUrl, onDelete: handleDeleteImage } }
+          return { ...n, data: { ...n.data, imageUrl, onDelete: handleDeleteImage, onUnsew: unsewImage } }
         }
         if (n.type === 'sticky') {
           const d = n.data as unknown as { text: string; color?: string }
@@ -1536,7 +1584,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         }
         return n
       }),
-    [makeContentTypeData, handleDeleteImage, makeStickyData]
+    [makeContentTypeData, handleDeleteImage, unsewImage, makeStickyData]
   )
 
   const applySnapshot = useCallback(
@@ -1678,7 +1726,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             const imageUrl = await loadImage(n.id) ?? ''
             // Came out of IndexedDB, so it's already persisted
             if (imageUrl) savedImagesRef.current.add(n.id)
-            return { ...n, data: { ...n.data, imageUrl, onDelete: handleDeleteImage } }
+            return { ...n, data: { ...n.data, imageUrl, onDelete: handleDeleteImage, onUnsew: unsewImage } }
           }
           if (n.type === 'sticky') {
             const d = n.data as unknown as { text: string; color?: string }
@@ -2031,11 +2079,15 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
   const selectedImageIds: string[] = []
+  const selectedSewnIds: string[] = []
   for (const n of nodes) {
     if (!n.selected) continue
     selectedNodeIds.push(n.id)
     if (n.type === 'contentType') selectedTypeIds.push(n.id)
-    if (n.type === 'image') selectedImageIds.push(n.id)
+    if (n.type === 'image') {
+      selectedImageIds.push(n.id)
+      if ((n.data as unknown as ImageNodeData).pieces?.length) selectedSewnIds.push(n.id)
+    }
   }
 
   const displayNodes = nodes.map((n) => {
@@ -2154,12 +2206,14 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             nodeIds={selectedNodeIds}
             typeIds={selectedTypeIds}
             imageIds={selectedImageIds}
+            sewnIds={selectedSewnIds}
             kinds={kinds}
             onCompare={compareTypes}
             onSetKind={setKindForTypes}
             onDuplicate={duplicateTypes}
             onDelete={deleteSelection}
             onSew={sewImages}
+            onUnsew={unsewImage}
           />
         )}
 

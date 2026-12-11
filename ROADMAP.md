@@ -8,18 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-- **Unsew a sewn image.** Undo un-sews only while history still reaches
-  the merge; after a reload, or enough edits, the originals are cleaned up
-  and the merge is permanent, which in a workshop is exactly when a bad seam
-  gets noticed. Decisions: the sewn image node carries an optional `pieces`
-  record (the original image ids, their positions, the nudge offsets);
-  image-blob cleanup treats those ids as referenced for as long as the sewn
-  node exists, so storage roughly doubles for sewn images only; Unsew, from
-  the image card and the selection toolbar, puts the pieces back at their
-  recorded positions and deletes the merged image as one undo step. The
-  same record is what a later "Edit seams" would reopen. Its own PR, with
-  the cleanup change as the part that wants specific review; the stored
-  shape gains one optional field, so boards saved before it load unchanged.
 - **Resize images on the canvas.** Image cards are a fixed 320px wide today.
   Decisions: React Flow's NodeResizer, as the sticky already uses; aspect
   ratio locked so a screenshot never distorts; a minimum and a sensible
@@ -61,6 +49,14 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Unsew a sewn image, from the image card or the selection toolbar: the
+  original screenshots come back where they were, selected, and the sewn
+  image goes, one undo step. A sewn image now records what it was made from
+  (ids, positions, overlaps) in one optional field, and image-blob cleanup
+  keeps those originals for as long as the sewn image exists, in every
+  project, so unsewing works after a reload when undo no longer can.
+  Storage roughly doubles for sewn images only; the same record is what a
+  later "Edit seams" would reopen (Dec 2026)
 - Sew images together: select two or more screenshots and the selection
   toolbar offers Sew. A dialog stacks them top to bottom in canvas order at a
   common width; drag any piece up (or nudge it with the arrow keys) to hide
