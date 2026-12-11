@@ -682,10 +682,12 @@ export default function WorkshopApp() {
         </div>
       </div>
 
+      {/* Bottom-right notices stack upward so none covers another */}
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2">
       {navHint && !showTour && (
         <div
           role="status"
-          className="fixed bottom-4 right-4 z-50 flex items-start gap-3 max-w-sm bg-blue-50 border border-blue-200 text-blue-900 text-sm rounded-lg px-3 py-2 shadow-lg"
+          className="flex items-start gap-3 max-w-sm bg-blue-50 border border-blue-200 text-blue-900 text-sm rounded-lg px-3 py-2 shadow-lg"
         >
           <span>
             <span className="font-semibold">Moving around has changed.</span> Scroll to move the board,
@@ -698,13 +700,14 @@ export default function WorkshopApp() {
       )}
 
       {errorToast && (
-        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2 shadow-lg">
+        <div className="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2 shadow-lg">
           {errorToast}
           <button className="text-red-400 hover:text-red-600" onClick={() => setErrorToast(null)}>
             <X size={13} />
           </button>
         </div>
       )}
+      </div>
 
       {incoming && (
         <ShareOpenPrompt

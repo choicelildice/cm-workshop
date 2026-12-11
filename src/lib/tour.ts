@@ -146,6 +146,9 @@ export function markTourSeen(): void {
   } catch {
     // ignore
   }
+  // The tour already teaches drag-to-select, so the notice about the change
+  // is for people who learned the board before it, never for a fresh user.
+  markNavHintSeen()
 }
 
 /**

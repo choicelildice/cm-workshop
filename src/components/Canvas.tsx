@@ -445,6 +445,20 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     [deleteNodesNow]
   )
 
+  /**
+   * Deletes whatever is selected, via requestDelete, which decides whether
+   * this needs confirming (a content type carrying fields or connections) or
+   * can go straight through (edges, stickies, images, an empty content type)
+   * and calls mark() itself. Returns false when nothing was selected.
+   */
+  const deleteSelection = useCallback(() => {
+    const nodeIds = new Set(nodesRef.current.filter((n) => n.selected).map((n) => n.id))
+    const edgeIds = new Set(edgesRef.current.filter((ed) => ed.selected).map((ed) => ed.id))
+    if (nodeIds.size === 0 && edgeIds.size === 0) return false
+    requestDelete(nodeIds, edgeIds)
+    return true
+  }, [requestDelete])
+
   const confirmPendingDelete = useCallback(() => {
     if (!pendingDelete) return
     deleteNodesNow(pendingDelete.nodeIds, pendingDelete.edgeIds)
@@ -1657,21 +1671,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       // Placement mode owns the keyboard until it resolves (Esc cancels)
       if (placement) return
 
-      const nodeIds = new Set(nodesRef.current.filter((n) => n.selected).map((n) => n.id))
-      const edgeIds = new Set(edgesRef.current.filter((ed) => ed.selected).map((ed) => ed.id))
-      if (nodeIds.size === 0 && edgeIds.size === 0) return
-
+      if (!deleteSelection()) return
       e.preventDefault()
-      // requestDelete decides whether this needs confirming (a content type
-      // carrying fields or connections) or can go straight through (edges,
-      // stickies, images, an empty content type) — it calls mark() itself,
-      // so there is no separate history push here.
-      requestDelete(nodeIds, edgeIds)
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [placement, requestDelete, clearCompare, clearIncomingTrace, cancelPendingDelete])
+  }, [placement, deleteSelection, clearCompare, clearIncomingTrace, cancelPendingDelete])
 
   // Flush on tab close. Saves are debounced 400ms, so a change made just
   // before closing would otherwise never reach storage.
@@ -1920,18 +1926,18 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     setTracedFields([])
     clearCompare()
     clearIncomingTrace()
-  }, [clearCompare, clearIncomingTrace])
+    cancelPendingDelete()
+  }, [clearCompare, clearIncomingTrace, cancelPendingDelete])
 
   // What the selection toolbar acts on. Derived from `nodes` directly: React
   // Flow writes `selected` there, so there is no separate selection state.
-  const selectedNodeIds = nodes.filter((n) => n.selected).map((n) => n.id)
-  const selectedTypeIds = nodes.filter((n) => n.selected && n.type === 'contentType').map((n) => n.id)
-  const deleteSelection = useCallback(() => {
-    requestDelete(
-      new Set(nodesRef.current.filter((n) => n.selected).map((n) => n.id)),
-      new Set(edgesRef.current.filter((e) => e.selected).map((e) => e.id))
-    )
-  }, [requestDelete])
+  const selectedNodeIds: string[] = []
+  const selectedTypeIds: string[] = []
+  for (const n of nodes) {
+    if (!n.selected) continue
+    selectedNodeIds.push(n.id)
+    if (n.type === 'contentType') selectedTypeIds.push(n.id)
+  }
 
   const displayNodes = nodes.map((n) => {
     const dimmed = effectiveDimmedNodeIds?.has(n.id)
@@ -2045,6 +2051,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
         {!isPlacing && (
           <SelectionToolbar
+            key={selectedNodeIds.join(',')}
             nodeIds={selectedNodeIds}
             typeIds={selectedTypeIds}
             kinds={kinds}

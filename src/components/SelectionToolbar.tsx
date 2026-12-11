@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { NodeToolbar, Position } from '@xyflow/react'
-import { Columns2, Copy, Palette, Trash2, Check } from 'lucide-react'
+import { Columns2, Copy, Palette, Trash2 } from 'lucide-react'
 import type { ContentTypeKind, KindDef } from '@/lib/field-type-meta'
 
 interface Props {
@@ -28,12 +28,10 @@ interface Props {
  * screen-sized while the board zooms.
  */
 export default function SelectionToolbar({ nodeIds, typeIds, kinds, onCompare, onSetKind, onDuplicate, onDelete }: Props) {
+  // Canvas keys this component on the selection, so the menu state starts
+  // closed for every new selection without any bookkeeping here.
   const [kindOpen, setKindOpen] = useState(false)
   const visible = nodeIds.length >= 1
-  // Closes with the selection it was opened for
-  const selectionKey = nodeIds.join(',')
-  const [openedFor, setOpenedFor] = useState(selectionKey)
-  const showKinds = kindOpen && openedFor === selectionKey
 
   const button = 'flex items-center gap-1 px-2 py-1 rounded text-[11px] text-gray-700 hover:bg-gray-100 transition-colors'
 
@@ -56,7 +54,7 @@ export default function SelectionToolbar({ nodeIds, typeIds, kinds, onCompare, o
           <>
             <button
               className={button}
-              onClick={() => { setOpenedFor(selectionKey); setKindOpen((v) => !v) }}
+              onClick={() => setKindOpen((v) => !v)}
               title="Set the kind of every selected content type"
             >
               <Palette size={13} /> Kind
@@ -70,7 +68,7 @@ export default function SelectionToolbar({ nodeIds, typeIds, kinds, onCompare, o
           <Trash2 size={13} /> Delete
         </button>
 
-        {showKinds && (
+        {kindOpen && (
           <div className="absolute top-full left-0 mt-1 z-50 bg-white border border-gray-200 rounded-lg shadow-xl py-1" style={{ width: 132 }}>
             {kinds.map((k) => (
               <button
@@ -89,7 +87,6 @@ export default function SelectionToolbar({ nodeIds, typeIds, kinds, onCompare, o
               >
                 <span className="flex-shrink-0 rounded border border-gray-200" style={{ backgroundColor: '#0f1042', width: 14, height: 14 }} />
                 <span className="flex-1 text-gray-500">None</span>
-                <Check size={11} className="text-transparent flex-shrink-0" />
               </button>
             </div>
           </div>
