@@ -1906,6 +1906,15 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
   // The traced field ids go only to the cards that own them, so a card can mark
   // its active rows without every card re-rendering on each trace.
+  // A click on empty canvas ends whatever is highlighted, the same as Escape:
+  // the compare panel, an incoming trace, a field trace. React Flow already
+  // deselects on the same click, so the board goes fully quiet in one go.
+  const clearHighlights = useCallback(() => {
+    setTracedFields([])
+    clearCompare()
+    clearIncomingTrace()
+  }, [clearCompare, clearIncomingTrace])
+
   // What the selection toolbar acts on. Derived from `nodes` directly: React
   // Flow writes `selected` there, so there is no separate selection state.
   const selectedNodeIds = nodes.filter((n) => n.selected).map((n) => n.id)
@@ -1989,6 +1998,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         onNodesChange={onNodesChangeSnapped}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onPaneClick={clearHighlights}
         nodeTypes={nodeTypes}
         deleteKeyCode={null}
         /* Only cards in (or partly in) the viewport are mounted. Each card is

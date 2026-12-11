@@ -19,7 +19,8 @@
  *   i) a user past the tour sees the navigation notice once; dismissed, it
  *      stays away on reload
  *   j) the selection toolbar: present for one selected card and for two;
- *      Compare opens the comparison panel; Kind recolours every selected
+ *      Compare opens the comparison panel and a click on empty canvas closes
+ *      it; Kind recolours every selected
  *      card in one undo step; Duplicate copies them all and selects the
  *      copies; Delete removes the selection
  *
@@ -176,7 +177,9 @@ check('j) toolbar appears for two selected cards', await page.locator(TOOLBAR).i
 check('j) Compare offered for exactly two content types', (await tb('Compare').count()) === 1)
 await tb('Compare').click(); await page.waitForTimeout(300)
 check('j) Compare opens the comparison panel', (await page.locator('text=/\\bvs\\b/').count()) >= 1)
-await page.keyboard.press('Escape')
+await page.mouse.click(far.x, far.y); await page.waitForTimeout(300)
+check('j) a click on empty canvas closes the comparison', (await page.locator('text=/\\bvs\\b/').count()) === 0)
+await clipBoth()
 const headerBg = (id) => page.evaluate((id) => getComputedStyle(document.querySelector(`.react-flow__node[data-id="${id}"] div.rounded-t-lg`)).backgroundColor, id)
 await tb('Kind').click(); await page.waitForTimeout(150)
 await page.locator(`${TOOLBAR} button:has-text("Assembly")`).click(); await page.waitForTimeout(300)
