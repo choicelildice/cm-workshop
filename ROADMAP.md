@@ -8,23 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-- **Sew images together.** Capturing a long web page means one screenshot
-  above the fold and several more scrolling down; today each lands on the
-  board as its own image card. Sewing joins them into one tall image.
-  Decisions so far: vertical only (it is the scroll-and-capture workflow,
-  not a general collage tool); select the image cards, hit Sew, and the
-  order is their top-to-bottom position on the canvas; pieces are scaled
-  to a common width and butted edge-to-edge, then each can be nudged up
-  or down before confirming so the duplicated strip at a seam (sticky
-  header, repeated row) can be hidden by overlap — no pixel-matching
-  auto-detection, it's fragile with fixed headers and lazy-loaded content;
-  the result replaces the originals as a single image node with one
-  IndexedDB blob, and undo brings the pieces back. Builds on multi-select
-  (shipped, below). Watch-outs: the originals' blobs must outlive the
-  merge for as long as undo can reach them, so cleanup can't run on
-  confirm; a tall merged PNG as a data URL can get big, so consider JPEG
-  for photographic captures and cap the result's pixel height; and the
-  compare/placement mouse handling must not fight the nudge drag.
 - **Compare three or more types at once.** Today's compare is a diff of two
   cards: fields paired fuzzily by name, then shared / differs / unique to
   each, laid out as two columns. With three or more that layout breaks, so
@@ -56,6 +39,18 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Sew images together: select two or more screenshots and the selection
+  toolbar offers Sew. A dialog stacks them top to bottom in canvas order at a
+  common width; drag any piece up (or nudge it with the arrow keys) to hide
+  the strip it repeats from the one above, with the seam and overlap shown,
+  then confirm. One image replaces the pieces where the top one sat, arrows
+  into any piece move to it, and undo brings the pieces back with their
+  pictures. Vertical only, no pixel-matching; the result is capped in size
+  and falls back to JPEG when a PNG would be huge. Along the way: undo of a
+  deleted image used to come back as an empty frame, because the picture was
+  only ever copied from a live node and blob cleanup could have removed it;
+  cleanup now keeps every image undo or redo can still reach, and a restored
+  image reloads its blob (Dec 2026)
 - Next.js 16.3.4 → 16.5.1 (GHSA-p3m5-59mp-jv5r, a CPU-exhaustion DoS against
   App Router apps with a Server Action, which the login page is). Share links
   too long for a URL fragment now store through the blob client's own

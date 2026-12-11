@@ -35,6 +35,7 @@ import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
+import SewDialog, { type SewPiece, type SewResult } from '@/components/SewDialog'
 import { FIELD_TYPES } from '@/lib/field-types'
 import { type ToolDragKind } from '@/lib/field-library'
 import { DEFAULT_STICKY_COLOR } from '@/lib/sticky-colors'
@@ -205,6 +206,11 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // Image ids already written to IndexedDB. A node's imageUrl never changes
   // after creation, so each blob only ever needs to be stored once.
   const savedImagesRef = useRef<Set<string>>(new Set())
+  // Undo/redo history. Declared up here because the image-blob effect below
+  // reads the stacks to keep every blob history can still bring back.
+  interface Snapshot { nodes: Node[]; edges: Edge[] }
+  const undoStackRef = useRef<Snapshot[]>([])
+  const redoStackRef = useRef<Snapshot[]>([])
   // Zoom is captured alongside the position on each pointer move (rather
   // than read from the ref during render) so the ghost can be drawn at the
   // size the node will actually have on the board.
@@ -654,6 +660,67 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   )
 
   const handleDuplicateType = useCallback((nodeId: string) => duplicateTypes([nodeId]), [duplicateTypes])
+
+  /**
+   * Sewing screenshots into one image (see SewDialog). The pieces go in
+   * top-to-bottom canvas order, so arranging them roughly first is how the
+   * order is chosen. The dialog holds the nudging; confirmSew does the board.
+   */
+  const [sewing, setSewing] = useState<SewPiece[] | null>(null)
+  const sewImages = useCallback((imageIds: string[]) => {
+    const wanted = new Set(imageIds)
+    const pieces = nodesRef.current
+      .filter((n) => n.type === 'image' && wanted.has(n.id))
+      .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+      .map((n) => {
+        const d = n.data as unknown as ImageNodeData
+        return { id: n.id, label: d.label, imageUrl: d.imageUrl }
+      })
+      .filter((p) => p.imageUrl)
+    if (pieces.length >= 2) setSewing(pieces)
+  }, [])
+
+  /**
+   * One image replaces the pieces, sitting where the top piece was, and takes
+   * over the selection. Arrows into any piece move to the new image. The
+   * pieces' blobs stay in IndexedDB for as long as undo can bring them back:
+   * blob cleanup keeps every image id the history still refers to (see the
+   * image effect), so undo restores the originals with their pictures intact.
+   */
+  const confirmSew = useCallback(
+    (result: SewResult) => {
+      const pieces = sewing
+      setSewing(null)
+      if (!pieces) return
+      const ids = new Set(pieces.map((p) => p.id))
+      const top = nodesRef.current.find((n) => n.id === pieces[0].id)
+      if (!top) return
+      mark()
+      const newId = uuidv4()
+      const data: ImageNodeData = {
+        imageUrl: result.dataUrl,
+        label: `Sewn from ${pieces.length} screenshots`,
+        onDelete: handleDeleteImage,
+      }
+      setNodes((nds) => [
+        ...nds.filter((n) => !ids.has(n.id)).map((n) => (n.selected ? { ...n, selected: false } : n)),
+        { id: newId, type: 'image', position: { ...top.position }, selected: true, data: data as unknown as Record<string, unknown> },
+      ])
+      setEdges((eds) => {
+        const seen = new Set<string>()
+        const out: Edge[] = []
+        for (const e of eds) {
+          const target = ids.has(e.target) ? newId : e.target
+          const key = `${e.source}|${e.sourceHandle ?? ''}|${target}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          out.push(target === e.target ? e : { ...e, target })
+        }
+        return out
+      })
+    },
+    [sewing, setNodes, setEdges, mark, handleDeleteImage]
+  )
 
   const makeContentTypeData = useCallback(
     (label: string, fields: ContentField[] = [], kind?: ContentTypeKind, emoji?: string): ContentTypeNodeData => ({
@@ -1341,6 +1408,12 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       // this to the current board would delete other projects' images.
       const keep = allImageNodeIds()
       imageNodes.forEach((n) => keep.add(n.id))
+      // ...and anything undo or redo could bring back (a sewn board's
+      // original pieces, a deleted image), or restoring it would show an
+      // empty frame. Only ever widens the set.
+      for (const snap of [...undoStackRef.current, ...redoStackRef.current]) {
+        for (const n of snap.nodes) if (n.type === 'image') keep.add(n.id)
+      }
 
       const stale = storedIds.filter((id) => !keep.has(id))
       if (stale.length) {
@@ -1409,9 +1482,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // Snapshots hold serialized nodes (no callbacks or image blobs) plus edges.
   // Callbacks are re-attached on restore, exactly as the project loader does,
   // so an undone node stays interactive.
-  interface Snapshot { nodes: Node[]; edges: Edge[] }
-  const undoStackRef = useRef<Snapshot[]>([])
-  const redoStackRef = useRef<Snapshot[]>([])
   // Set while an undo/redo is being applied, so the resulting state change
   // isn't itself recorded as a new history entry.
   const applyingHistoryRef = useRef(false)
@@ -1471,10 +1541,21 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const applySnapshot = useCallback(
     (snap: Snapshot) => {
       applyingHistoryRef.current = true
-      setNodes(rehydrate(snap.nodes))
+      const restored = rehydrate(snap.nodes)
+      setNodes(restored)
       setEdges(snap.edges)
       // Cleared after the state updates have flushed
       setTimeout(() => { applyingHistoryRef.current = false }, 0)
+      // An image whose node was gone when the snapshot was taken (deleted, or
+      // sewn into another) has no live imageUrl to copy; its blob is still in
+      // IndexedDB, because cleanup keeps everything history refers to.
+      for (const n of restored) {
+        if (n.type !== 'image' || (n.data as unknown as ImageNodeData).imageUrl) continue
+        loadImage(n.id).then((url) => {
+          if (!url) return
+          setNodes((nds) => nds.map((x) => (x.id === n.id && !(x.data as unknown as ImageNodeData).imageUrl ? { ...x, data: { ...x.data, imageUrl: url } } : x)))
+        }).catch(() => {})
+      }
     },
     [rehydrate, setNodes, setEdges]
   )
@@ -1941,10 +2022,12 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // Flow writes `selected` there, so there is no separate selection state.
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
+  const selectedImageIds: string[] = []
   for (const n of nodes) {
     if (!n.selected) continue
     selectedNodeIds.push(n.id)
     if (n.type === 'contentType') selectedTypeIds.push(n.id)
+    if (n.type === 'image') selectedImageIds.push(n.id)
   }
 
   const displayNodes = nodes.map((n) => {
@@ -2062,11 +2145,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             key={selectedNodeIds.join(',')}
             nodeIds={selectedNodeIds}
             typeIds={selectedTypeIds}
+            imageIds={selectedImageIds}
             kinds={kinds}
             onCompare={compareTypes}
             onSetKind={setKindForTypes}
             onDuplicate={duplicateTypes}
             onDelete={deleteSelection}
+            onSew={sewImages}
           />
         )}
 
@@ -2374,6 +2459,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           onAdd={handleFieldAdded}
           onClose={() => setAddFieldTarget(null)}
         />
+      )}
+
+      {sewing && (
+        <SewDialog pieces={sewing} onConfirm={confirmSew} onCancel={() => setSewing(null)} />
       )}
 
       {pendingDelete && (
