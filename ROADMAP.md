@@ -8,16 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-- **Compare three or more types at once.** Today's compare is a diff of two
-  cards: fields paired fuzzily by name, then shared / differs / unique to
-  each, laid out as two columns. With three or more that layout breaks, so
-  this is a different view: a matrix with one row per field, one column per
-  type, a badge where that type has the field, rows grouped into "in all",
-  "in some", "in one". That answers the workshop question directly (which
-  of Hero, Landing Page and Advertisement are doing the same job, and which
-  column is a subset of another's). The real work is generalising the
-  field pairing from pairs to groups. Entry point is the selection toolbar:
-  Compare opens the pair view for two, the matrix for more.
 - **Filter/focus mode.** A way to pick a working subset of content types and
   fade everything else, for boards too large to read as a whole. Contentful's
   own visualizer does something similar but doesn't let you choose the set
@@ -39,6 +29,14 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Compare three or more content types at once: select them and the
+  toolbar's Compare opens a matrix, one row per field and one column per
+  type with the field's badge where the type has it, rows banded into "in
+  all", "in some" and "in one only". Fields are grouped by the same name
+  matching the pair view uses (exact, then fuzzy, marked ≈), a row whose
+  members disagree on type, list or localization says so, and the headline
+  calls out a type whose every field is in another, or types with the same
+  fields. Exactly two types still open the pair view (Dec 2026)
 - Resize images on the canvas: select an image and drag either side handle.
   The picture keeps its aspect ratio, so the height follows; widths run from
   160 to 1600px. Handles only exist on a selected card, so box-select and

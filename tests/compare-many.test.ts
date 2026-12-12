@@ -1,0 +1,83 @@
+/**
+ * Pins the many-type comparison: fields grouped across columns with at most
+ * one per type, the same name matching as the pair view, rows banded by how
+ * many types share them, and a column whose fields all appear elsewhere
+ * called out as a subset.
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { compareManyTypes } from '../src/lib/compare-many'
+import type { ContentField } from '../src/lib/types'
+
+let n = 0
+const f = (name: string, type: ContentField['type'] = 'text', extra: Partial<ContentField> = {}): ContentField =>
+  ({ id: `f${++n}`, name, type, required: false, isArray: false, ...extra })
+const col = (id: string, fields: ContentField[]) => ({ id, label: id, fields })
+
+const hero = col('Hero', [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference'), f('Hero Image', 'media'), f('CTA')])
+const landing = col('Landing Page', [f('Internal Name'), f('Title'), f('Slug'), f('Hero Banner', 'reference')])
+const advert = col('Advertisement', [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference')])
+
+test('rows are banded by how many types share the field', () => {
+  const r = compareManyTypes([hero, landing, advert])
+  assert.deepEqual(r.inAll.map((g) => g.name), ['Internal Name', 'Title'])
+  assert.deepEqual(r.inSome.map((g) => g.name), ['Description', 'Content'])
+  assert.deepEqual(r.inOne.map((g) => g.name).sort(), ['CTA', 'Hero Banner', 'Hero Image', 'Slug'])
+})
+
+test('a column whose fields all appear in another is a subset of it, and only it', () => {
+  const r = compareManyTypes([hero, landing, advert])
+  assert.deepEqual(r.subsets, [{ of: 'Advertisement', within: 'Hero' }])
+  assert.deepEqual(r.identical, [])
+})
+
+test('types with the same fields are reported together, not as subsets each way', () => {
+  const twin = col('Twin', [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference')])
+  const r = compareManyTypes([hero, advert, twin])
+  assert.deepEqual(r.identical, [['Advertisement', 'Twin']])
+  assert.deepEqual(r.subsets.sort((a, b) => a.of.localeCompare(b.of)), [
+    { of: 'Advertisement', within: 'Hero' },
+    { of: 'Twin', within: 'Hero' },
+  ])
+})
+
+test('each group holds at most one field per type', () => {
+  const r = compareManyTypes([hero, landing, advert])
+  for (const g of [...r.inAll, ...r.inSome, ...r.inOne]) {
+    assert.equal(Object.keys(g.members).length, new Set(Object.keys(g.members)).size)
+  }
+})
+
+test('fuzzy names group as the pair view would, and are marked', () => {
+  const r = compareManyTypes([col('A', [f('author')]), col('B', [f('authorRef')]), col('C', [f('Author_Ref', 'reference')])])
+  assert.equal(r.inAll.length, 1)
+  assert.equal(r.inAll[0].fuzzy, true)
+  assert.equal(r.inAll[0].differs, true, 'C has a reference where A and B have text')
+})
+
+test('unrelated names stay apart', () => {
+  const r = compareManyTypes([col('A', [f('title')]), col('B', [f('price')]), col('C', [f('publishedAt')])])
+  assert.equal(r.inAll.length, 0)
+  assert.equal(r.inOne.length, 3)
+})
+
+test('two same-named fields in one type do not collapse into one row', () => {
+  const r = compareManyTypes([col('A', [f('title'), f('Title')]), col('B', [f('title')])])
+  const rows = [...r.inAll, ...r.inSome, ...r.inOne]
+  assert.equal(rows.length, 2)
+  assert.equal(rows.filter((g) => 'A' in g.members && 'B' in g.members).length, 1)
+})
+
+test('an exact match across all claims before a fuzzy one elsewhere', () => {
+  // "Content" is in all three exactly; "Contents" in D must not steal it
+  const r = compareManyTypes([col('A', [f('Content')]), col('B', [f('Content')]), col('C', [f('Content')]), col('D', [f('Contents')])])
+  assert.equal(r.inAll.length, 1)
+  assert.deepEqual(Object.keys(r.inAll[0].members).sort(), ['A', 'B', 'C', 'D'])
+  assert.equal(r.inAll[0].name, 'Content')
+})
+
+test('an empty column is never a subset, and does not break the bands', () => {
+  const r = compareManyTypes([hero, col('Empty', []), advert])
+  assert.equal(r.inAll.length, 0, 'nothing is in all three when one has nothing')
+  assert.ok(r.subsets.every((s) => s.of !== 'Empty'))
+})

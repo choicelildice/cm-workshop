@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/**
+ * End-to-end proof of comparing three or more content types as a matrix.
+ *
+ * Hero, Landing Page and Advertisement are seeded so that Internal Name and
+ * Title are in all three, Description and Content in two, four fields in one
+ * only, and everything in Advertisement is also in Hero. Then:
+ *   a) box-selecting the three offers Compare in the toolbar
+ *   b) Compare opens the matrix, not the pair view: three column headers,
+ *      the in-all / in-some / in-one bands with the right rows, the right
+ *      number of filled cells, and the subset callout
+ *   c) Escape closes it; a click on empty canvas closes it too
+ *   d) selecting exactly two and pressing Compare still opens the pair view
+ *   e) a fuzzy match is marked and a type disagreement says "differs"; types
+ *      with the same fields are named together once
+ *
+ * Usage, against a PRODUCTION build (dev mode double-runs effects):
+ *   npm run build && PORT=3123 npm run start &
+ *   node scripts/e2e/compare-matrix.mjs            # defaults to http://localhost:3123
+ *   node scripts/e2e/compare-matrix.mjs http://localhost:3000
+ *
+ * Needs Google Chrome installed (launched through playwright-core's `chrome`
+ * channel) and APP_PASSWORD in .env.local. Exits non-zero on any failure.
+ */
+import { launch, openApp } from './lib.mjs'
+
+const base = process.argv[2] ?? 'http://localhost:3123'
+const CANVAS = '[data-tour="canvas"]'
+const TOOLBAR = '[data-testid="selection-toolbar"]'
+const MATRIX = '[data-testid="compare-matrix"]'
+
+const fails = []
+const check = (name, cond, extra) => {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && extra !== undefined ? `  [${JSON.stringify(extra)}]` : ''}`)
+  if (!cond) fails.push(name)
+}
+
+const browser = await launch()
+const { page } = await openApp(browser, base)
+page.on('pageerror', (e) => console.log('   pageerror', String(e.message ?? e).slice(0, 120)))
+
+await page.evaluate(() => {
+  const id = 'cmp'
+  let n = 0
+  const f = (name, type = 'text', extra = {}) => ({ id: `f${++n}`, name, type, required: false, isArray: false, ...extra })
+  const ct = (id, label, x, y, fields) => ({ id, type: 'contentType', position: { x, y }, data: { label, fields } })
+  localStorage.clear()
+  localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: 'Compare', updatedAt: 1 }]))
+  localStorage.setItem(`cm-workshop-project-${id}`, JSON.stringify({ nodes: [
+    ct('hero', 'Hero', 0, 0, [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference'), f('Hero Image', 'media'), f('CTA')]),
+    ct('landing', 'Landing Page', 400, 0, [f('Internal Name'), f('Title'), f('Slug'), f('Hero Banner', 'reference')]),
+    ct('advert', 'Advertisement', 800, 0, [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference')]),
+    ct('authors', 'Author Box', 0, 500, [f('author'), f('bio')]),
+    ct('bylines', 'Byline', 400, 500, [f('authorRef', 'reference'), f('bio')]),
+    ct('credits', 'Credit', 800, 500, [f('Author_Ref'), f('bio')]),
+  ], edges: [] }))
+  localStorage.setItem('cm-workshop-current', id)
+  localStorage.setItem('cm-workshop-tour-seen', '1')
+  localStorage.setItem('cm-workshop-nav-hint-seen', '1')
+})
+await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
+
+const box = (sel) => page.locator(sel).first().boundingBox()
+const node = (id) => `.react-flow__node[data-id="${id}"]`
+const cv = await box(CANVAS)
+const empty = { x: cv.x + cv.width * 0.5, y: cv.y + cv.height * 0.45 }
+const selectRow = async (ids) => {
+  const boxes = await Promise.all(ids.map((id) => box(node(id))))
+  const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width))
+  const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.height))
+  await page.mouse.move(left - 30, top - 30); await page.mouse.down(); await page.mouse.move(right + 30, bottom + 30, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+}
+const compareBtn = page.locator(`${TOOLBAR} button:has-text("Compare")`)
+const bandRows = (bandTitle) => page.evaluate((t) => {
+  const grid = document.querySelector('[data-testid="compare-matrix"] .grid')
+  if (!grid) return null
+  const cells = [...grid.children]
+  const start = cells.findIndex((c) => c.textContent?.trim().toLowerCase() === t.toLowerCase())
+  if (start < 0) return []
+  const cols = Number(getComputedStyle(grid).gridTemplateColumns.split(' ').length)
+  const rows = []
+  for (let i = start + 1; i < cells.length; i += cols) {
+    if (cells[i].style.gridColumn) break
+    rows.push(cells[i].getAttribute('title'))
+  }
+  return rows
+}, bandTitle)
+
+// a)
+await selectRow(['hero', 'landing', 'advert'])
+check('a) three content types selected offer Compare', (await compareBtn.count()) === 1)
+
+// b)
+await compareBtn.click(); await page.waitForTimeout(400)
+check('b) the matrix opens', (await page.locator(MATRIX).count()) === 1)
+check('b) ...and not the pair view', (await page.locator('text=/\\bvs\\b/').count()) === 0)
+const headers = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 4).map((d) => d.textContent))
+check('b) three column headers in selection order', JSON.stringify(headers) === JSON.stringify(['Hero', 'Landing Page', 'Advertisement']), headers)
+check('b) in-all band: Internal Name, Title', JSON.stringify(await bandRows('In all 3')) === JSON.stringify(['Internal Name', 'Title']), await bandRows('In all 3'))
+check('b) in-some band: Description, Content', JSON.stringify(await bandRows('In some')) === JSON.stringify(['Description', 'Content']), await bandRows('In some'))
+check('b) in-one band: the four singletons', JSON.stringify((await bandRows('In one only')).slice().sort()) === JSON.stringify(['CTA', 'Hero Banner', 'Hero Image', 'Slug']), await bandRows('In one only'))
+const filled = await page.locator('[data-testid="compare-cell-has"]').count()
+check('b) 14 filled cells (6 + 4 + 4 fields)', filled === 14, filled)
+const subset = await page.locator('[data-testid="compare-subset"]').allTextContents()
+check('b) the subset callout names Advertisement within Hero', subset.length === 1 && /Everything in Advertisement is also in Hero/.test(subset[0]), subset)
+
+// c)
+await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+check('c) Escape closes the matrix', (await page.locator(MATRIX).count()) === 0)
+await selectRow(['hero', 'landing', 'advert']); await compareBtn.click(); await page.waitForTimeout(400)
+await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(300)
+check('c) a click on empty canvas closes it too', (await page.locator(MATRIX).count()) === 0)
+
+// d)
+await selectRow(['hero', 'landing']); await compareBtn.click(); await page.waitForTimeout(400)
+check('d) two types still open the pair view', (await page.locator('text=/\\bvs\\b/').count()) >= 1 && (await page.locator(MATRIX).count()) === 0)
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+
+// e)
+await selectRow(['authors', 'bylines', 'credits']); await compareBtn.click(); await page.waitForTimeout(400)
+const rowsAll = await bandRows('In all 3')
+check('e) author / authorRef / Author_Ref group as one row, bio as another', rowsAll.length === 2, rowsAll)
+// Skip the header cells (one blank plus one per column) so a column label does not match
+const authorRow = await page.evaluate(() => { const grid = document.querySelector('[data-testid="compare-matrix"] .grid'); const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length; const cell = [...grid.children].slice(cols).find((c) => /^author/i.test(c.getAttribute('title') ?? '')); return cell?.textContent ?? '' })
+check('e) the fuzzy row is marked and says differs (one is a reference)', /≈/.test(authorRow) && /differs/.test(authorRow), authorRow)
+const identical = await page.locator('[data-testid="compare-identical"]').allTextContents()
+check('e) three types with the same fields are named together once, no subset lines', identical.length === 1 && /Author Box, Byline and Credit have the same fields/.test(identical[0]) && (await page.locator('[data-testid="compare-subset"]').count()) === 0, identical)
+await page.screenshot({ path: '/tmp/cmw-probe/9-matrix.png', clip: { x: 0, y: cv.y + cv.height - 520, width: 760, height: 520 } })
+
+await browser.close()
+console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')
+process.exit(fails.length ? 1 : 0)

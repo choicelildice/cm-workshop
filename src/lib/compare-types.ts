@@ -35,7 +35,7 @@ export interface TypeComparison {
 }
 
 /** Lowercase, alphanumeric-only, so `Author`, `author_ref`, and `AuthorRef` compare fairly. */
-function normalize(name: string): string {
+export function normalize(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
@@ -70,16 +70,16 @@ function editDistance(a: string, b: string): number {
  * length so short names aren't unfairly punished by a fixed edit-count
  * threshold (a 2-edit difference matters more on "id" than on "publishedAt").
  */
-function similarity(a: string, b: string): number {
+export function similarity(a: string, b: string): number {
   const longer = Math.max(a.length, b.length)
   if (longer === 0) return 1
   return 1 - editDistance(a, b) / longer
 }
 
 /** Below this, two field names are treated as unrelated rather than a fuzzy match. */
-const FUZZY_THRESHOLD = 0.6
+export const FUZZY_THRESHOLD = 0.6
 
-function fieldDiffers(a: ContentField, b: ContentField): FieldPair['differs'] {
+export function fieldDiffers(a: ContentField, b: ContentField): FieldPair['differs'] {
   const d = {
     type: a.type !== b.type,
     isArray: !!a.isArray !== !!b.isArray,

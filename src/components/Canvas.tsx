@@ -34,6 +34,8 @@ import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
+import { compareManyTypes } from '@/lib/compare-many'
+import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
 import SewDialog, { type SewPiece } from '@/components/SewDialog'
@@ -323,11 +325,15 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     })
   }, [])
 
-  /** Both cards known at once, from the selection toolbar. */
-  const compareTypes = useCallback((a: string, b: string) => {
+  /**
+   * All cards known at once, from the selection toolbar. Two give the pair
+   * view; three or more give the matrix (see CompareMatrix).
+   */
+  const compareTypes = useCallback((typeIds: string[]) => {
+    if (typeIds.length < 2) return
     setTracedFields([])
     setIncomingTraceId(null)
-    setCompareIds([a, b])
+    setCompareIds(typeIds)
   }, [])
 
   const handleTraceIncoming = useCallback((nodeId: string) => {
@@ -2162,6 +2168,19 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    * an edit to either card while the panel is open (renaming a field, say)
    * shows up immediately.
    */
+  // Three or more: the matrix. Derived from live node data like the pair
+  // view, so an edit to a card while the panel is open shows at once.
+  const compareMany = (() => {
+    if (compareIds.length < 3) return null
+    const columns = compareIds.flatMap((id) => {
+      const node = nodes.find((n) => n.id === id)
+      if (!node || node.type !== 'contentType') return []
+      const d = node.data as unknown as ContentTypeNodeData
+      return [{ id, label: d.label, fields: d.fields }]
+    })
+    return columns.length >= 3 ? compareManyTypes(columns) : null
+  })()
+
   const compareResult = (() => {
     if (!comparePair) return null
     const nodeA = nodes.find((n) => n.id === comparePair[0])
@@ -2461,6 +2480,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       {/* Structural comparison: which fields two content types share, where
           they differ, and which are unique to each. Aimed at the "do we
           really need both of these?" question from a model review. */}
+      {compareMany && <CompareMatrix result={compareMany} onClear={clearCompare} />}
+
       {compareResult && (
         <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl p-3 w-96 max-h-[70vh] overflow-y-auto">
           <div className="flex items-center justify-between gap-3 mb-1">
