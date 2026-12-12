@@ -13,6 +13,8 @@
  *   e) undo returns the width in one step; redo reapplies it
  *   f) after a reload the width persists and the height still follows
  *   g) box-selecting both and dragging moves them together without resizing
+ *   h) a sticky resize is still one undo step (the gesture bookkeeping is
+ *      shared with images)
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -54,6 +56,7 @@ await page.evaluate(async () => {
   localStorage.setItem(`cm-workshop-project-${id}`, JSON.stringify({ nodes: [
     { id: 'i1', type: 'image', position: { x: 0, y: 0 }, data: { label: 'old-save.png' } },
     { id: 'i2', type: 'image', position: { x: 0, y: 600 }, width: 480, data: { label: 'wide.png' } },
+    { id: 's1', type: 'sticky', position: { x: 700, y: 600 }, width: 200, height: 200, data: { text: 'note', color: '#FFCEE0' } },
     { id: 'c1', type: 'contentType', position: { x: 1200, y: 0 }, data: { label: 'Anchor', fields: [] } },
   ], edges: [] }))
   localStorage.setItem('cm-workshop-current', id)
@@ -138,7 +141,21 @@ const after = [await box(`${IMAGE_NODE}[data-id="i1"]`), await box(`${IMAGE_NODE
 check('g) dragging a selected card moves both', Math.abs((after[0].x - before[0].x) - (after[1].x - before[1].x)) < 1 && after[0].x - before[0].x > 60, after.map((r2, i) => r2.x - before[i].x))
 check('g) and resizes neither', (await card('i1')).width === widened && (await card('i2')).width === 480, [(await card('i1')).width, (await card('i2')).width])
 
-await page.mouse.click(empty.x, empty.y)
+await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
+
+// h) sticky: resize once, undo once
+const stickySel = '.react-flow__node-sticky[data-id="s1"]'
+const stickySize = () => page.evaluate((sel) => { const z = Number(document.querySelector('.react-flow__viewport').style.transform.match(/scale\(([\d.]+)\)/)[1]); const r = document.querySelector(sel).getBoundingClientRect(); return [Math.round(r.width / z), Math.round(r.height / z)] }, stickySel)
+let sb = await box(stickySel)
+await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2); await page.waitForTimeout(300)
+const corner = await box(`${stickySel} ${HANDLE}.bottom.right`)
+await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2); await page.mouse.down()
+await page.mouse.move(corner.x + corner.width / 2 + 80, corner.y + corner.height / 2 + 80, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+const grown = await stickySize()
+check('h) the sticky grew', grown[0] > 200 && grown[1] > 200, grown)
+await page.keyboard.press('Meta+z'); await page.waitForTimeout(300)
+check('h) one undo returns the sticky to 200 x 200', JSON.stringify(await stickySize()) === '[200,200]', await stickySize())
+
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')
 process.exit(fails.length ? 1 : 0)

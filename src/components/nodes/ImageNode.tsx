@@ -24,6 +24,11 @@ export default function ImageNode({ id, data: rawData, selected }: NodeProps) {
   // unmeasured card reads as 0 and would stay collapsed) and would not shrink
   // again when undo removes the stored width.
   const storedWidth = useStore((s) => s.nodeLookup.get(id)?.width)
+  // Not clamped here: React Flow sizes the node's wrapper from the stored
+  // width as well, so a clamp on read alone would put a smaller card inside a
+  // wider hit area. A stored width outside the limits can only come from
+  // edited storage today; clamping it belongs on the load path, with a
+  // matching load-integrity normalisation, when something can produce one.
   const cardWidth = storedWidth && storedWidth > 0 ? storedWidth : IMAGE_NODE_WIDTH
 
   return (
