@@ -729,7 +729,12 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           // Came out of IndexedDB, so it's already persisted
           if (urls[i]) savedImagesRef.current.add(p.id)
           const data: ImageNodeData = { imageUrl: urls[i] ?? '', label: p.label, onDelete: handleDeleteImage }
-          return { id: p.id, type: 'image', position: { ...p.position }, selected: true, data: data as unknown as Record<string, unknown> }
+          return {
+            id: p.id, type: 'image', position: { ...p.position }, selected: true,
+            // A piece that had been resized comes back at that width
+            ...(p.width ? { width: p.width } : {}),
+            data: data as unknown as Record<string, unknown>,
+          }
         })
         setNodes((nds) => [
           ...nds.filter((n) => n.id !== nodeId).map((n) => (n.selected ? { ...n, selected: false } : n)),
@@ -765,7 +770,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const record: SewnPiece[] = flattenSewnRecord(
         pieces.map((p, i) => {
           const node = originals[i]!
-          return { id: p.id, label: p.label, position: node.position, pieces: (node.data as unknown as ImageNodeData).pieces }
+          return { id: p.id, label: p.label, position: node.position, width: node.width, pieces: (node.data as unknown as ImageNodeData).pieces }
         }),
         result.overlaps,
         result.scales
@@ -1889,19 +1894,22 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const posChanges = changes.filter((c): c is PosChange => c.type === 'position')
       const drag = posChanges[0]
 
-      // Resizing emits a dimensions change per frame with resizing:true, so
-      // record once at the start of the gesture, as with dragging.
+      // Resizing emits a dimensions change per frame with resizing:true and a
+      // final one with resizing:false, so record once at the start of the
+      // gesture, as with dragging. Only changes that carry the flag count:
+      // re-measurements arrive between frames without it, and treating one
+      // of those as the end of the gesture recorded a history entry per frame.
       type DimChange = Extract<NodeChange<Node>, { type: 'dimensions' }>
-      const resize = changes.find(
-        (c): c is DimChange => c.type === 'dimensions' && !!(c as DimChange).resizing
-      )
-      if (resize) {
-        if (!resizingRef.current) {
-          resizingRef.current = true
-          pushHistoryRef.current()
+      for (const c of changes) {
+        if (c.type !== 'dimensions' || typeof (c as DimChange).resizing !== 'boolean') continue
+        if ((c as DimChange).resizing) {
+          if (!resizingRef.current) {
+            resizingRef.current = true
+            pushHistoryRef.current()
+          }
+        } else {
+          resizingRef.current = false
         }
-      } else if (resizingRef.current && changes.some((c) => c.type === 'dimensions')) {
-        resizingRef.current = false
       }
 
       if (drag?.dragging && drag.position) {
