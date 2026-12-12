@@ -130,7 +130,7 @@ function FlowControls({
   screenToFlowRef: React.MutableRefObject<((pos: { x: number; y: number }) => { x: number; y: number }) | null>
   getZoomRef: React.MutableRefObject<(() => number) | null>
   dropSelectionRectRef: React.MutableRefObject<(() => void) | null>
-  boxStartRef: React.MutableRefObject<(() => { x: number; y: number } | null) | null>
+  boxStartRef: React.MutableRefObject<(() => { start: { x: number; y: number } } | null) | null>
 }) {
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getZoom } = useReactFlow()
   const store = useStoreApi()
@@ -156,9 +156,13 @@ function FlowControls({
     // Where the box selection in progress was pressed, in flow coordinates.
     // React Flow records it at pointerdown; onSelectionStart fires only once
     // the pointer has moved, so its event is already past the start.
+    // Where the box selection in progress was pressed, in flow coordinates.
+    // React Flow records it at pointerdown; onSelectionStart fires only once
+    // the pointer has moved, so its event is already past the start.
     boxStartRef.current = () => {
       const r = store.getState().userSelectionRect
-      return r ? { x: r.startX, y: r.startY } : null
+      if (!r) return null
+      return { start: { x: r.startX, y: r.startY } }
     }
   }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef, store, dropSelectionRectRef, boxStartRef])
 
@@ -192,6 +196,22 @@ function estimateCardSize(label: string, fieldCount: number): { width: number; h
   return { width, height }
 }
 
+/**
+ * The nodes a box takes, from the board's own geometry: measured size, else
+ * stored, else the same estimate Arrange uses (see lib/box-select).
+ */
+function takenByBox(nodes: Node[], box: { x: number; y: number; width: number; height: number }): Set<string> {
+  return new Set(nodesInBox(nodes.map((n) => {
+    const d = n.type === 'contentType' ? (n.data as unknown as ContentTypeNodeData) : undefined
+    const est = d ? estimateCardSize(d.label ?? '', d.fields?.length ?? 0) : undefined
+    return {
+      id: n.id, x: n.position.x, y: n.position.y,
+      width: n.measured?.width ?? n.width ?? est?.width,
+      height: n.measured?.height ?? n.height ?? est?.height,
+    }
+  }), box))
+}
+
 const nodeTypes = {
   contentType: ContentTypeNode,
   image: ImageNode,
@@ -206,6 +226,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // drag frame). Written in a layout effect, not during render, and declared
   // before any hook captures them, which is what the React Compiler rules ask.
   const nodesRef = useRef<Node[]>([])
+  // True from the start of a box selection to its release (see onSelectionStart)
+  const boxActiveRef = useRef(false)
   const edgesRef = useRef<Edge[]>([])
   useLayoutEffect(() => { nodesRef.current = nodes })
   useLayoutEffect(() => { edgesRef.current = edges })
@@ -248,7 +270,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const screenToFlowRef = useRef<((pos: { x: number; y: number }) => { x: number; y: number }) | null>(null)
   const getZoomRef = useRef<(() => number) | null>(null)
   const dropSelectionRectRef = useRef<(() => void) | null>(null)
-  const getBoxStartRef = useRef<(() => { x: number; y: number } | null) | null>(null)
+  const getBoxStartRef = useRef<(() => { start: { x: number; y: number } } | null) | null>(null)
 
   // pushHistory is defined further down (it needs serializeNodes), so handlers
   // above it call through this ref.
@@ -1956,6 +1978,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         setGuides(NO_GUIDES)
       }
 
+      // While a box is drawn React Flow emits select changes from its own
+      // touch test; replace them with the board's, so the highlight during the
+      // drag is the selection on release
+      // While a box is drawn the board decides the selection itself (see
+      // onSelectionStart), so React Flow's own select changes are dropped
+      if (boxActiveRef.current && changes.some((c) => c.type === 'select')) {
+        changes = changes.filter((c) => c.type !== 'select')
+        if (changes.length === 0) return
+      }
+
       onNodesChange(changes)
     },
     [onNodesChange]
@@ -2129,42 +2161,45 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
   // What the selection toolbar acts on. Derived from `nodes` directly: React
   // Flow writes `selected` there, so there is no separate selection state.
-  // Box selection: React Flow selects as the box is drawn; when it ends the
-  // board replaces that with its own rule (see lib/box-select). Sizes come from
-  // the measured size, else the stored one, else the same estimate Arrange
-  // uses, so a card React Flow has not measured is judged by where it really is.
+  // Box selection uses the board's geometry (takenByBox) both while the box is
+  // drawn (see onNodesChangeSnapped) and on release, here, where arrows are
+  // brought in line with the cards too.
+  // The board decides a box selection itself, from the press point and the
+  // live pointer, on every move and on release, so what highlights while the
+  // box is drawn is what ends up selected; arrows follow on release.
   const boxStartRef = useRef<{ x: number; y: number } | null>(null)
+  const boxMoveRef = useRef<((e: PointerEvent) => void) | null>(null)
+  const applyBox = useCallback((client: { x: number; y: number }) => {
+    const a = boxStartRef.current, toFlow = screenToFlowRef.current
+    if (!a || !toFlow) return null
+    const b = toFlow(client)
+    const taken = takenByBox(nodesRef.current, { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y })
+    setNodes((nds) => (nds.some((n) => !!n.selected !== taken.has(n.id))
+      ? nds.map((n) => (!!n.selected === taken.has(n.id) ? n : { ...n, selected: taken.has(n.id) }))
+      : nds))
+    return taken
+  }, [setNodes])
   const onSelectionStart = useCallback(() => {
-    boxStartRef.current = getBoxStartRef.current?.() ?? null
-  }, [])
+    boxStartRef.current = getBoxStartRef.current?.()?.start ?? null
+    boxActiveRef.current = true
+    const move = (e: PointerEvent) => { applyBox({ x: e.clientX, y: e.clientY }) }
+    boxMoveRef.current = move
+    window.addEventListener('pointermove', move)
+  }, [applyBox])
   const onSelectionEnd = useCallback((e: React.MouseEvent) => {
-    const a = boxStartRef.current
+    if (boxMoveRef.current) window.removeEventListener('pointermove', boxMoveRef.current)
+    boxMoveRef.current = null
+    boxActiveRef.current = false
+    const taken = applyBox({ x: e.clientX, y: e.clientY })
     boxStartRef.current = null
-    const toFlow = screenToFlowRef.current
-    if (!a || !toFlow) return
-    const b = toFlow({ x: e.clientX, y: e.clientY })
-    const box = { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }
-    const sized = nodesRef.current.map((n) => {
-      const est = n.type === 'contentType'
-        ? estimateCardSize((n.data as unknown as ContentTypeNodeData).label ?? '', (n.data as unknown as ContentTypeNodeData).fields?.length ?? 0)
-        : undefined
-      return {
-        id: n.id,
-        x: n.position.x,
-        y: n.position.y,
-        width: n.measured?.width ?? n.width ?? est?.width,
-        height: n.measured?.height ?? n.height ?? est?.height,
-      }
-    })
-    const taken = new Set(nodesInBox(sized, box))
-    setNodes((nds) => nds.map((n) => (!!n.selected === taken.has(n.id) ? n : { ...n, selected: taken.has(n.id) })))
+    if (!taken) return
     // React Flow also selected every edge touching a node it picked; an edge of
-    // a node this rule dropped must not stay selected, or Backspace deletes it
-    setEdges((eds) => eds.map((e) => {
-      const want = taken.has(e.source) || taken.has(e.target)
-      return !!e.selected === want ? e : { ...e, selected: want }
+    // a node the board dropped must not stay selected, or Backspace deletes it
+    setEdges((eds) => eds.map((ed) => {
+      const want = taken.has(ed.source) || taken.has(ed.target)
+      return !!ed.selected === want ? ed : { ...ed, selected: want }
     }))
-  }, [setNodes, setEdges])
+  }, [applyBox, setEdges])
 
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []

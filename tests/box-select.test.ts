@@ -1,6 +1,6 @@
 /**
- * Pins the box-selection rule that replaces React Flow's touch-anything test:
- * header or 20% of the area, and never a node with no usable size.
+ * Pins the box-selection rule: any overlap, from the board's own geometry,
+ * and never a node with no usable size.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,20 +8,12 @@ import { nodesInBox } from '../src/lib/box-select'
 
 const card = (id: string, x: number, y: number, width?: number, height?: number) => ({ id, x, y, width, height })
 
-test('a box over a card header takes it', () => {
-  assert.deepEqual(nodesInBox([card('a', 0, 0, 200, 300)], { x: 150, y: 10, width: 100, height: 10 }), ['a'])
+test('any overlap takes a card', () => {
+  assert.deepEqual(nodesInBox([card('a', 0, 0, 200, 300)], { x: 190, y: 290, width: 50, height: 50 }), ['a'])
 })
 
-test('a hidden sliver at the bottom of a tall card does not count', () => {
-  // The tall card ends 30px into the row below; the box sits in that row
-  const tall = card('tall', 0, 0, 200, 730)
-  const below = card('below', 0, 700, 200, 120)
-  assert.deepEqual(nodesInBox([tall, below], { x: 10, y: 690, width: 180, height: 60 }), ['below'])
-})
-
-test('covering a fifth of a card without its header counts', () => {
-  assert.deepEqual(nodesInBox([card('a', 0, 0, 100, 500)], { x: 0, y: 100, width: 100, height: 100 }), ['a'])
-  assert.deepEqual(nodesInBox([card('a', 0, 0, 100, 500)], { x: 0, y: 100, width: 100, height: 99 }), [])
+test('a box in empty space next to a card takes nothing', () => {
+  assert.deepEqual(nodesInBox([card('a', 0, 0, 200, 300)], { x: 201, y: 0, width: 50, height: 50 }), [])
 })
 
 test('a node with no usable size is never taken, wherever it is', () => {
