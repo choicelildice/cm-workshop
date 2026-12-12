@@ -74,18 +74,29 @@ const empty = { x: cv.x + cv.width * 0.5, y: cv.y + cv.height * 0.55 }
 const clipBoth = async (modifier) => {
   // The cards' bottoms need not be aligned (step d moves Alpha), so the box
   // spans from below the lower one to just inside the higher one.
+  // Sweeps up through both cards' headers: a box counts a card when it
+  // reaches the header or a fifth of it (lib/box-select)
   const a = await box(node('c1')), b = await box(node('c2'))
   const bottoms = [a.y + a.height, b.y + b.height]
   if (modifier) await page.keyboard.down(modifier)
   await page.mouse.move(a.x + a.width - 20, Math.max(...bottoms) + 40); await page.mouse.down()
-  await page.mouse.move(b.x + 20, Math.min(...bottoms) - 20, { steps: 10 }); await page.mouse.up()
+  await page.mouse.move(b.x + 20, Math.min(a.y, b.y) + 8, { steps: 10 }); await page.mouse.up()
   if (modifier) await page.keyboard.up(modifier)
   await page.waitForTimeout(300)
 }
 // a) partial box by plain drag
 let a = await box(node('c1')), b = await box(node('c2'))
 await clipBoth()
-check('a) partial box takes the two cards it clips', JSON.stringify(await selectedIds()) === '["c1","c2"]', await selectedIds())
+check('a) partial box takes the two cards whose headers it reaches', JSON.stringify(await selectedIds()) === '["c1","c2"]', await selectedIds())
+{
+  // A box that only grazes the bottom edges of the cards takes neither
+  await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
+  const a2 = await box(node('c1')), b2 = await box(node('c2'))
+  await page.mouse.move(a2.x + a2.width - 20, a2.y + a2.height + 40); await page.mouse.down()
+  await page.mouse.move(b2.x + 20, a2.y + a2.height - 10, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+  check('a) a box that only grazes the bottom edges takes nothing', (await selectedIds()).length === 0, await selectedIds())
+  await clipBoth()
+}
 check('a) selected card shows a ring', (await ring('c1')).includes('rgba(23, 115, 235, 0.5)'), await ring('c1'))
 
 // b) shift-click Gamma header adds it, no trace started

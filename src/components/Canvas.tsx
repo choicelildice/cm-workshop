@@ -38,6 +38,7 @@ import { compareManyOrRefuse, describeDifferences, differsInline, differsTitle, 
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
+import { nodesInBox } from '@/lib/box-select'
 import SewDialog, { type SewPiece } from '@/components/SewDialog'
 import { flattenSewnRecord } from '@/lib/sew'
 import { FIELD_TYPES } from '@/lib/field-types'
@@ -122,12 +123,14 @@ function FlowControls({
   screenToFlowRef,
   getZoomRef,
   dropSelectionRectRef,
+  boxStartRef,
 }: {
   fitViewRef: React.MutableRefObject<(() => void) | null>
   jumpToRef: React.MutableRefObject<((nodeId: string) => void) | null>
   screenToFlowRef: React.MutableRefObject<((pos: { x: number; y: number }) => { x: number; y: number }) | null>
   getZoomRef: React.MutableRefObject<(() => number) | null>
   dropSelectionRectRef: React.MutableRefObject<(() => void) | null>
+  boxStartRef: React.MutableRefObject<(() => { x: number; y: number } | null) | null>
 }) {
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getZoom } = useReactFlow()
   const store = useStoreApi()
@@ -150,7 +153,14 @@ function FlowControls({
     // duplicate), that rectangle would sit over the new nodes and take their
     // hover, so it is dropped; the new nodes stay selected.
     dropSelectionRectRef.current = () => store.setState({ nodesSelectionActive: false })
-  }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef, store, dropSelectionRectRef])
+    // Where the box selection in progress was pressed, in flow coordinates.
+    // React Flow records it at pointerdown; onSelectionStart fires only once
+    // the pointer has moved, so its event is already past the start.
+    boxStartRef.current = () => {
+      const r = store.getState().userSelectionRect
+      return r ? { x: r.startX, y: r.startY } : null
+    }
+  }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef, store, dropSelectionRectRef, boxStartRef])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -238,6 +248,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const screenToFlowRef = useRef<((pos: { x: number; y: number }) => { x: number; y: number }) | null>(null)
   const getZoomRef = useRef<(() => number) | null>(null)
   const dropSelectionRectRef = useRef<(() => void) | null>(null)
+  const getBoxStartRef = useRef<(() => { x: number; y: number } | null) | null>(null)
 
   // pushHistory is defined further down (it needs serializeNodes), so handlers
   // above it call through this ref.
@@ -2118,6 +2129,37 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
   // What the selection toolbar acts on. Derived from `nodes` directly: React
   // Flow writes `selected` there, so there is no separate selection state.
+  // Box selection: React Flow selects as the box is drawn; when it ends the
+  // board replaces that with its own rule (see lib/box-select). Sizes come from
+  // the measured size, else the stored one, else the same estimate Arrange
+  // uses, so a card React Flow has not measured is judged by where it really is.
+  const boxStartRef = useRef<{ x: number; y: number } | null>(null)
+  const onSelectionStart = useCallback(() => {
+    boxStartRef.current = getBoxStartRef.current?.() ?? null
+  }, [])
+  const onSelectionEnd = useCallback((e: React.MouseEvent) => {
+    const a = boxStartRef.current
+    boxStartRef.current = null
+    const toFlow = screenToFlowRef.current
+    if (!a || !toFlow) return
+    const b = toFlow({ x: e.clientX, y: e.clientY })
+    const box = { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }
+    const sized = nodesRef.current.map((n) => {
+      const est = n.type === 'contentType'
+        ? estimateCardSize((n.data as unknown as ContentTypeNodeData).label ?? '', (n.data as unknown as ContentTypeNodeData).fields?.length ?? 0)
+        : undefined
+      return {
+        id: n.id,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.measured?.width ?? n.width ?? est?.width,
+        height: n.measured?.height ?? n.height ?? est?.height,
+      }
+    })
+    const taken = new Set(nodesInBox(sized, box))
+    setNodes((nds) => nds.map((n) => (!!n.selected === taken.has(n.id) ? n : { ...n, selected: taken.has(n.id) })))
+  }, [setNodes])
+
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
   const selectedImageIds: string[] = []
@@ -2226,6 +2268,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onPaneClick={clearHighlights}
+        onSelectionStart={onSelectionStart}
+        onSelectionEnd={onSelectionEnd}
         nodeTypes={nodeTypes}
         deleteKeyCode={null}
         /* Only cards in (or partly in) the viewport are mounted. Each card is
@@ -2261,7 +2305,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
            clickable via their visible stroke (see globals.css). */
         defaultEdgeOptions={{ interactionWidth: 0 }}
       >
-        <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} dropSelectionRectRef={dropSelectionRectRef} />
+        <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} dropSelectionRectRef={dropSelectionRectRef} boxStartRef={getBoxStartRef} />
 
         {!isPlacing && (
           <SelectionToolbar
