@@ -156,9 +156,6 @@ function FlowControls({
     // Where the box selection in progress was pressed, in flow coordinates.
     // React Flow records it at pointerdown; onSelectionStart fires only once
     // the pointer has moved, so its event is already past the start.
-    // Where the box selection in progress was pressed, in flow coordinates.
-    // React Flow records it at pointerdown; onSelectionStart fires only once
-    // the pointer has moved, so its event is already past the start.
     boxStartRef.current = () => {
       const r = store.getState().userSelectionRect
       if (!r) return null
@@ -1978,9 +1975,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         setGuides(NO_GUIDES)
       }
 
-      // While a box is drawn React Flow emits select changes from its own
-      // touch test; replace them with the board's, so the highlight during the
-      // drag is the selection on release
       // While a box is drawn the board decides the selection itself (see
       // onSelectionStart), so React Flow's own select changes are dropped
       if (boxActiveRef.current && changes.some((c) => c.type === 'select')) {
@@ -2161,14 +2155,21 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
   // What the selection toolbar acts on. Derived from `nodes` directly: React
   // Flow writes `selected` there, so there is no separate selection state.
-  // Box selection uses the board's geometry (takenByBox) both while the box is
-  // drawn (see onNodesChangeSnapped) and on release, here, where arrows are
-  // brought in line with the cards too.
   // The board decides a box selection itself, from the press point and the
   // live pointer, on every move and on release, so what highlights while the
   // box is drawn is what ends up selected; arrows follow on release.
   const boxStartRef = useRef<{ x: number; y: number } | null>(null)
-  const boxMoveRef = useRef<((e: PointerEvent) => void) | null>(null)
+  /** Removes the window listeners of the box in progress; null when none. */
+  const boxTeardownRef = useRef<(() => void) | null>(null)
+  const endBox = useCallback(() => {
+    boxTeardownRef.current?.()
+    boxTeardownRef.current = null
+    boxActiveRef.current = false
+  }, [])
+  // A box can end without onSelectionEnd (pointercancel from touch or an OS
+  // gesture) or with the board unmounting mid-box; neither may leave the
+  // board ignoring select changes
+  useEffect(() => endBox, [endBox])
   const applyBox = useCallback((client: { x: number; y: number }) => {
     const a = boxStartRef.current, toFlow = screenToFlowRef.current
     if (!a || !toFlow) return null
@@ -2180,16 +2181,19 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     return taken
   }, [setNodes])
   const onSelectionStart = useCallback(() => {
+    endBox()
     boxStartRef.current = getBoxStartRef.current?.()?.start ?? null
     boxActiveRef.current = true
     const move = (e: PointerEvent) => { applyBox({ x: e.clientX, y: e.clientY }) }
-    boxMoveRef.current = move
     window.addEventListener('pointermove', move)
-  }, [applyBox])
+    window.addEventListener('pointercancel', endBox)
+    boxTeardownRef.current = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointercancel', endBox)
+    }
+  }, [applyBox, endBox])
   const onSelectionEnd = useCallback((e: React.MouseEvent) => {
-    if (boxMoveRef.current) window.removeEventListener('pointermove', boxMoveRef.current)
-    boxMoveRef.current = null
-    boxActiveRef.current = false
+    endBox()
     const taken = applyBox({ x: e.clientX, y: e.clientY })
     boxStartRef.current = null
     if (!taken) return
@@ -2199,7 +2203,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const want = taken.has(ed.source) || taken.has(ed.target)
       return !!ed.selected === want ? ed : { ...ed, selected: want }
     }))
-  }, [applyBox, setEdges])
+  }, [applyBox, endBox, setEdges])
 
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []

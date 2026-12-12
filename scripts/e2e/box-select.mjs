@@ -9,6 +9,7 @@
  *   c) a box clipping a card's corner takes it
  *   d) a box in empty space next to a card takes nothing
  *   e) a box in empty space takes no arrow, so Backspace leaves it
+ *   f) a box cancelled mid-drag (pointercancel) leaves clicks selecting cards
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -76,6 +77,16 @@ await drag(s.x + s.width + 20, s.y - 20, src.x - 20, s.y - 60)
 check('d) a box in empty space takes nothing', (await selected()).length === 0, await selected())
 await page.keyboard.press('Backspace'); await page.waitForTimeout(400)
 check('e) Backspace with nothing selected leaves the arrow', (await page.locator('.react-flow__edge').count()) === 1)
+
+// f) cancel a box mid-drag, then click a card header
+await clear()
+await page.mouse.move(s.x + s.width + 30, s.y + s.height + 20); await page.mouse.down()
+await page.mouse.move(s.x + s.width - 30, s.y + s.height - 30, { steps: 6 }); await page.waitForTimeout(150)
+await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, isPrimary: true })))
+await page.mouse.up(); await page.waitForTimeout(200)
+await clear()
+await page.mouse.click(s.x + s.width / 2, s.y + 10); await page.waitForTimeout(300)
+check('f) after a cancelled box, clicking a card still selects it', JSON.stringify(await selected()) === '["side"]', await selected())
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

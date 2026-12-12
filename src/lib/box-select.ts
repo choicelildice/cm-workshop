@@ -1,11 +1,8 @@
 /**
  * Which nodes a box selection takes: any node the box overlaps, judged from
- * the board's own geometry. React Flow's own test also counts a node it has
- * not measured yet as inside every box, wherever it is; that is the suspected
- * cause of a box selecting cards far from it. The board computes the result
- * itself, both while the box is drawn and when it is released, so what
- * highlights is what ends up selected. A node with no usable position or size
- * is never taken.
+ * the board's own geometry rather than React Flow's, which counts a node it
+ * has not measured yet as inside every box. A node with no usable position or
+ * size is never taken.
  */
 
 export interface BoxNode {
