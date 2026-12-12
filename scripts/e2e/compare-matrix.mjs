@@ -10,7 +10,8 @@
  *      the in-all / in-some / in-one bands with the right rows, the right
  *      number of filled cells, and the subset callout
  *   c) Escape closes it; a click on empty canvas closes it too
- *   d) selecting exactly two and pressing Compare still opens the pair view
+ *   d) selecting exactly two and pressing Compare still opens the pair view,
+ *      which words a required-only difference exactly as the matrix does
  *   e) a fuzzy match is marked ≈ with a tooltip, a type disagreement says
  *      what differs inline and spells it out per type in the tooltip; types
  *      with the same fields are named together once
@@ -53,7 +54,7 @@ await page.evaluate(() => {
   localStorage.clear()
   localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: 'Compare', updatedAt: 1 }]))
   localStorage.setItem(`cm-workshop-project-${id}`, JSON.stringify({ nodes: [
-    ct('hero', 'Hero', 0, 0, [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference'), f('Hero Image', 'media'), f('CTA')]),
+    ct('hero', 'Hero', 0, 0, [f('Internal Name'), f('Title', 'text', { required: true }), f('Description', 'richText'), f('Content', 'reference'), f('Hero Image', 'media'), f('CTA')]),
     ct('landing', 'Landing Page', 400, 0, [f('Internal Name'), f('Title'), f('Slug'), f('Hero Banner', 'reference')]),
     ct('advert', 'Advertisement', 800, 0, [f('Internal Name'), f('Title'), f('Description', 'richText'), f('Content', 'reference')]),
     ct('authors', 'Author Box', 0, 500, [f('author'), f('bio')]),
@@ -87,7 +88,7 @@ const bandRows = (bandTitle) => page.evaluate((t) => {
   const rows = []
   for (let i = start + 1; i < cells.length; i += cols) {
     if (cells[i].style.gridColumn) break
-    rows.push(cells[i].getAttribute('title'))
+    rows.push(cells[i].querySelector('span')?.textContent ?? cells[i].textContent) // the name span; the title carries differences too
   }
   return rows
 }, bandTitle)
@@ -109,6 +110,8 @@ const filled = await page.locator('[data-testid="compare-cell-has"]').count()
 check('b) 14 filled cells (6 + 4 + 4 fields)', filled === 14, filled)
 const subset = await page.locator('[data-testid="compare-subset"]').allTextContents()
 check('b) the subset callout names Advertisement within Hero', subset.length === 1 && /Everything in Advertisement is also in Hero/.test(subset[0]), subset)
+const titleDiffers = await page.evaluate(() => { const grid = document.querySelector('[data-testid="compare-matrix"] .grid'); const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length; const cell = [...grid.children].slice(cols).find((c) => /^Title/.test(c.getAttribute('title') ?? '')); return { text: cell?.querySelector('[data-testid="compare-differs"]')?.textContent, title: cell?.getAttribute('title') } })
+check('b) a required-only difference reads "differs: required in Hero only"', titleDiffers.text === 'differs: required in Hero only' && /Title: required in Hero only/.test(titleDiffers.title ?? ''), titleDiffers)
 
 // c)
 await page.keyboard.press('Escape'); await page.waitForTimeout(300)
@@ -120,6 +123,8 @@ check('c) a click on empty canvas closes it too', (await page.locator(MATRIX).co
 // d)
 await selectRow(['hero', 'landing']); await compareBtn.click(); await page.waitForTimeout(400)
 check('d) two types still open the pair view', (await page.locator('text=/\\bvs\\b/').count()) >= 1 && (await page.locator(MATRIX).count()) === 0)
+const pairDiffers = await page.locator('[data-testid="compare-differs"]').allTextContents()
+check('d) the pair view words the required difference the same way', pairDiffers.length === 1 && pairDiffers[0] === 'differs: required in Hero only', pairDiffers)
 await page.keyboard.press('Escape'); await page.waitForTimeout(200)
 
 // e)

@@ -88,13 +88,15 @@ function listNames(names: string[]): string {
 }
 
 /**
- * How a row's members disagree, if they do. The type is spelled out by its
- * Contentful label per type; each flag is named with the types that set it
- * ("required in Hero only"), since a flag set on one side and not the other
- * is the usual case and reads better than true/false per column.
+ * How the same field differs between types, if it does, worded for a row and
+ * for its tooltip. Shared by the matrix and the pair view so both give one
+ * verdict. The field type is compared by its Contentful label per type (ids
+ * with one label cannot occur: migrateFieldType rewrites legacy ids on load,
+ * before any field reaches this); each flag is named with the types that set
+ * it ("required in Hero only"), since a flag set on one side and not the
+ * other is the usual case and reads better than true/false per column.
  */
-function groupDifferences(g: Group, entries: Entry[], labelOf: (typeId: string) => string): RowDifference[] {
-  const members = g.idx.map((i) => ({ type: labelOf(entries[i].typeId), field: entries[i].field }))
+export function describeDifferences(members: { type: string; field: ContentField }[]): RowDifference[] {
   if (members.length < 2) return []
   const out: RowDifference[] = []
 
@@ -119,6 +121,26 @@ function groupDifferences(g: Group, entries: Entry[], labelOf: (typeId: string) 
   flag('localized', 'localized', (f) => !!f.localized)
   flag('required', 'required', (f) => !!f.required)
   return out
+}
+
+/** Room in a row for the detail itself; beyond this only the kind is shown and the tooltip has the rest. */
+export const INLINE_DETAIL_MAX = 28
+
+/** What follows "differs:" in a row: the detail when it fits, else the kinds. */
+export function differsInline(differences: RowDifference[]): string {
+  const detail = differences.map((d) => d.short).join(', ')
+  if (detail.length <= INLINE_DETAIL_MAX) return detail
+  const kinds = differences.map((d) => (d.kind === 'type' ? 'type' : 'flags'))
+  return [...new Set(kinds)].join(', ')
+}
+
+/** The tooltip for a differing row: every difference spelled out per type. */
+export function differsTitle(differences: RowDifference[]): string {
+  return differences.map((d) => d.long).join('; ')
+}
+
+function groupDifferences(g: Group, entries: Entry[], labelOf: (typeId: string) => string): RowDifference[] {
+  return describeDifferences(g.idx.map((i) => ({ type: labelOf(entries[i].typeId), field: entries[i].field })))
 }
 
 export function compareManyTypes(columns: TypeColumn[]): ManyComparison {

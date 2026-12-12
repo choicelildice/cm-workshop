@@ -15,11 +15,12 @@ export interface FieldPair {
   b: ContentField | null
   /** How confidently `a` and `b` were paired as "the same field". */
   match: 'exact' | 'fuzzy' | 'none'
-  /** Set when both sides exist but disagree on type, list, or localization. */
+  /** Set when both sides exist but disagree on type, list, localization or required. */
   differs: {
     type: boolean
     isArray: boolean
     localized: boolean
+    required: boolean
   } | null
 }
 
@@ -84,8 +85,9 @@ export function fieldDiffers(a: ContentField, b: ContentField): FieldPair['diffe
     type: a.type !== b.type,
     isArray: !!a.isArray !== !!b.isArray,
     localized: !!a.localized !== !!b.localized,
+    required: !!a.required !== !!b.required,
   }
-  return d.type || d.isArray || d.localized ? d : null
+  return d.type || d.isArray || d.localized || d.required ? d : null
 }
 
 /**

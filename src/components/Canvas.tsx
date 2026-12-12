@@ -34,7 +34,7 @@ import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
-import { compareManyTypes, type TypeColumn } from '@/lib/compare-many'
+import { compareManyTypes, describeDifferences, differsInline, differsTitle, type TypeColumn } from '@/lib/compare-many'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
@@ -2561,18 +2561,22 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
                         ~
                       </span>
                     )}
-                    {both && pair.differs && (
-                      <span
-                        className="text-[9px] text-red-500 bg-red-50 rounded px-1"
-                        title={[
-                          pair.differs.type && 'different type',
-                          pair.differs.isArray && 'list mismatch',
-                          pair.differs.localized && 'localization mismatch',
-                        ].filter(Boolean).join(', ')}
-                      >
-                        differs
-                      </span>
-                    )}
+                    {both && pair.differs && (() => {
+                      // Same wording as the matrix, so two types and three give one verdict
+                      const differences = describeDifferences([
+                        { type: compareResult.labelA, field: pair.a! },
+                        { type: compareResult.labelB, field: pair.b! },
+                      ])
+                      return (
+                        <span
+                          className="text-[9px] text-red-500 bg-red-50 rounded px-1 whitespace-nowrap"
+                          title={differsTitle(differences)}
+                          data-testid="compare-differs"
+                        >
+                          differs: {differsInline(differences)}
+                        </span>
+                      )
+                    })()}
                     {!both && (
                       <span className="text-[9px] text-gray-400">
                         {pair.a ? compareResult.labelA : compareResult.labelB}

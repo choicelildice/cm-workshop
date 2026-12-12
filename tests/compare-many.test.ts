@@ -6,7 +6,8 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareManyTypes } from '../src/lib/compare-many'
+import { compareManyTypes, describeDifferences, differsInline, differsTitle } from '../src/lib/compare-many'
+import { compareContentTypes } from '../src/lib/compare-types'
 import type { ContentField } from '../src/lib/types'
 
 let n = 0
@@ -118,4 +119,22 @@ test('members that agree on everything have no differences', () => {
   const r = compareManyTypes([col('A', [f('title', 'text', { required: true })]), col('B', [f('Title', 'text', { required: true })]), col('C', [f('title', 'text', { required: true })])])
   assert.equal(r.inAll[0].differs, false)
   assert.deepEqual(r.inAll[0].differences, [])
+})
+
+test('the pair view reports a required-only difference with the same wording as the matrix', () => {
+  const a = f('title', 'text', { required: true }), b = f('title')
+  const pair = compareContentTypes([a], [b]).pairs[0]
+  assert.ok(pair.differs?.required, 'compare-types flags required')
+  const d = describeDifferences([{ type: 'Hero', field: a }, { type: 'Landing Page', field: b }])
+  assert.equal(differsInline(d), 'required in Hero only')
+  assert.equal(differsTitle(d), 'required in Hero only')
+})
+
+test('inline detail falls back to the kinds when it would not fit', () => {
+  const d = describeDifferences([
+    { type: 'Hero', field: f('title', 'text', { required: true }) },
+    { type: 'Landing Page', field: f('title', 'reference', { isArray: true }) },
+  ])
+  assert.equal(differsInline(d), 'type, flags')
+  assert.equal(differsTitle(d), 'Text in Hero, Reference in Landing Page; a list in Landing Page only; required in Hero only')
 })
