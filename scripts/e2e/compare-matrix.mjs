@@ -11,7 +11,8 @@
  *      number of filled cells, and the subset callout
  *   c) Escape closes it; a click on empty canvas closes it too
  *   d) selecting exactly two and pressing Compare still opens the pair view
- *   e) a fuzzy match is marked and a type disagreement says "differs"; types
+ *   e) a fuzzy match is marked ≈ with a tooltip, a type disagreement says
+ *      what differs inline and spells it out per type in the tooltip; types
  *      with the same fields are named together once
  *   f) a compared card stays editable: double-clicking one of its fields
  *      opens the editor even though the cards were box-selected
@@ -127,7 +128,10 @@ const rowsAll = await bandRows('In all 3')
 check('e) author / authorRef / Author_Ref group as one row, bio as another', rowsAll.length === 2, rowsAll)
 // Skip the header cells (one blank plus one per column) so a column label does not match
 const authorRow = await page.evaluate(() => { const grid = document.querySelector('[data-testid="compare-matrix"] .grid'); const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length; const cell = [...grid.children].slice(cols).find((c) => /^author/i.test(c.getAttribute('title') ?? '')); return cell?.textContent ?? '' })
-check('e) the fuzzy row is marked and says differs (one is a reference)', /≈/.test(authorRow) && /differs/.test(authorRow), authorRow)
+check('e) the fuzzy row is marked and says what differs inline', /≈/.test(authorRow) && /differs: Text \/ Reference/.test(authorRow), authorRow)
+const authorTitles = await page.evaluate(() => { const grid = document.querySelector('[data-testid="compare-matrix"] .grid'); const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length; const cell = [...grid.children].slice(cols).find((c) => /^author/i.test(c.getAttribute('title') ?? '')); return { row: cell?.getAttribute('title'), approx: cell?.querySelector('span[title]')?.getAttribute('title') } })
+check('e) the row tooltip spells the difference out per type', /Text in Author Box and Credit, Reference in Byline/.test(authorTitles.row ?? ''), authorTitles)
+check('e) the ≈ marker explains itself', authorTitles.approx === 'Names matched approximately', authorTitles)
 const identical = await page.locator('[data-testid="compare-identical"]').allTextContents()
 check('e) three types with the same fields are named together once, no subset lines', identical.length === 1 && /Author Box, Byline and Credit have the same fields/.test(identical[0]) && (await page.locator('[data-testid="compare-subset"]').count()) === 0, identical)
 

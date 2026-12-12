@@ -91,3 +91,31 @@ test('a fuzzy merge is blocked when the groups share a type', () => {
   assert.equal(joined.members.A.name, 'authorRef')
   assert.ok(rows.some((g) => Object.keys(g.members).length === 1 && g.members.A?.name === 'author'), 'author stays its own row')
 })
+
+test('a type disagreement is worded per type, short and long', () => {
+  const r = compareManyTypes([col('Author Box', [f('author')]), col('Byline', [f('authorRef', 'reference')]), col('Credit', [f('Author_Ref')])])
+  const d = r.inAll[0].differences
+  assert.equal(d.length, 1)
+  assert.equal(d[0].kind, 'type')
+  assert.equal(d[0].short, 'Text / Reference')
+  assert.equal(d[0].long, 'Text in Author Box and Credit, Reference in Byline')
+})
+
+test('a flag set on one side is worded as "in X only"; several differences list in order', () => {
+  const r = compareManyTypes([
+    col('Hero', [f('title', 'text', { required: true, localized: true })]),
+    col('Landing Page', [f('title', 'text', { isArray: true })]),
+    col('Advertisement', [f('title', 'text', { localized: true })]),
+  ])
+  const d = r.inAll[0].differences
+  assert.deepEqual(d.map((x) => x.kind), ['list', 'localized', 'required'])
+  assert.equal(d[0].short, 'a list in Landing Page only')
+  assert.equal(d[1].short, 'localized in Hero and Advertisement')
+  assert.equal(d[2].short, 'required in Hero only')
+})
+
+test('members that agree on everything have no differences', () => {
+  const r = compareManyTypes([col('A', [f('title', 'text', { required: true })]), col('B', [f('Title', 'text', { required: true })]), col('C', [f('title', 'text', { required: true })])])
+  assert.equal(r.inAll[0].differs, false)
+  assert.deepEqual(r.inAll[0].differences, [])
+})

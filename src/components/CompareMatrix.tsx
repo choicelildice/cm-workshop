@@ -2,7 +2,7 @@
 
 import { Fragment } from 'react'
 import TypeBadge, { typeLabel } from '@/components/TypeBadge'
-import type { FieldGroup, ManyComparison } from '@/lib/compare-many'
+import type { FieldGroup, ManyComparison, RowDifference } from '@/lib/compare-many'
 
 interface Props {
   result: ManyComparison
@@ -15,6 +15,23 @@ interface Props {
  * how many types share them, and a type whose every field appears in another
  * is called out, since that is the type a model review usually asks about.
  */
+/** Room in the row for the detail itself; beyond this only the kind is shown and the tooltip has the rest. */
+const INLINE_DETAIL_MAX = 28
+
+/** What follows "differs:" in the row: the detail when it fits, else the kinds. */
+function differsInline(differences: RowDifference[]): string {
+  const detail = differences.map((d) => d.short).join(', ')
+  if (detail.length <= INLINE_DETAIL_MAX) return detail
+  const kinds = differences.map((d) => (d.kind === 'type' ? 'type' : 'flags'))
+  return [...new Set(kinds)].join(', ')
+}
+
+/** The row's tooltip: the name, then every difference spelled out per type. */
+function rowTitle(row: FieldGroup): string {
+  if (!row.differs) return row.name
+  return `${row.name}: ${row.differences.map((d) => d.long).join('; ')}`
+}
+
 export default function CompareMatrix({ result, onClear }: Props) {
   const { columns, inAll, inSome, inOne, subsets, identical } = result
   const labelOf = (id: string) => columns.find((c) => c.id === id)?.label ?? id
@@ -74,10 +91,14 @@ export default function CompareMatrix({ result, onClear }: Props) {
               </div>
               {band.rows.map((row) => (
                 <Fragment key={Object.values(row.members).map((m) => m.id).join('|')}>
-                  <div className="truncate text-gray-700 flex items-center gap-1" title={row.name}>
+                  <div className="truncate text-gray-700 flex items-center gap-1" title={rowTitle(row)}>
                     <span className="truncate">{row.name}</span>
-                    {row.fuzzy && <span className="text-[9px] text-gray-400 flex-shrink-0" title="Names differ slightly between types">≈</span>}
-                    {row.differs && <span className="text-[9px] text-amber-600 flex-shrink-0" title="Type, list or localization differs between types">differs</span>}
+                    {row.fuzzy && <span className="text-[9px] text-gray-400 flex-shrink-0" title="Names matched approximately">≈</span>}
+                    {row.differs && (
+                      <span className="text-[9px] text-amber-600 flex-shrink-0 truncate" data-testid="compare-differs">
+                        differs: {differsInline(row.differences)}
+                      </span>
+                    )}
                   </div>
                   {columns.map((c) => {
                     const field = row.members[c.id]

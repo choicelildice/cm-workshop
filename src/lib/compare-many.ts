@@ -15,12 +15,22 @@
  * "do we need both of these?" signal, as it is for the pair view.
  */
 import type { ContentField } from './types'
-import { normalize, similarity, fieldDiffers, FUZZY_THRESHOLD } from './compare-types'
+import { normalize, similarity, FUZZY_THRESHOLD } from './compare-types'
+import { FIELD_TYPE_META } from './field-type-meta'
 
 export interface TypeColumn {
   id: string
   label: string
   fields: ContentField[]
+}
+
+/** One way the members of a row disagree, worded for the row and for its tooltip. */
+export interface RowDifference {
+  kind: 'type' | 'list' | 'localized' | 'required'
+  /** Short enough for the row: "Text / Reference", "required in Hero only". */
+  short: string
+  /** Spelled out per type: "Text in Hero and Credit, Reference in Byline". */
+  long: string
 }
 
 export interface FieldGroup {
@@ -30,8 +40,9 @@ export interface FieldGroup {
   members: Record<string, ContentField>
   /** True when at least one member joined by fuzzy name match rather than exact. */
   fuzzy: boolean
-  /** True when members disagree on type, list or localization. */
+  /** True when members disagree on type, list, localization or required. */
   differs: boolean
+  differences: RowDifference[]
 }
 
 export interface ManyComparison {
@@ -70,9 +81,44 @@ function groupName(g: Group, entries: Entry[]): string {
   return best
 }
 
-function groupDiffers(g: Group, entries: Entry[]): boolean {
-  const fields = g.idx.map((i) => entries[i].field)
-  return fields.some((f) => fieldDiffers(fields[0], f) !== null)
+/** "Hero", "Hero and Credit", "Hero, Byline and Credit". */
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/**
+ * How a row's members disagree, if they do. The type is spelled out by its
+ * Contentful label per type; each flag is named with the types that set it
+ * ("required in Hero only"), since a flag set on one side and not the other
+ * is the usual case and reads better than true/false per column.
+ */
+function groupDifferences(g: Group, entries: Entry[], labelOf: (typeId: string) => string): RowDifference[] {
+  const members = g.idx.map((i) => ({ type: labelOf(entries[i].typeId), field: entries[i].field }))
+  if (members.length < 2) return []
+  const out: RowDifference[] = []
+
+  const typeLabels = members.map((m) => FIELD_TYPE_META[m.field.type]?.label ?? m.field.type)
+  if (new Set(typeLabels).size > 1) {
+    const byLabel = new Map<string, string[]>()
+    members.forEach((m, i) => byLabel.set(typeLabels[i], [...(byLabel.get(typeLabels[i]) ?? []), m.type]))
+    out.push({
+      kind: 'type',
+      short: [...byLabel.keys()].join(' / '),
+      long: [...byLabel.entries()].map(([label, types]) => `${label} in ${listNames(types)}`).join(', '),
+    })
+  }
+
+  const flag = (kind: RowDifference['kind'], word: string, has: (f: ContentField) => boolean) => {
+    const withIt = members.filter((m) => has(m.field)).map((m) => m.type)
+    if (withIt.length === 0 || withIt.length === members.length) return
+    const where = `${word} in ${listNames(withIt)}${withIt.length === 1 ? ' only' : ''}`
+    out.push({ kind, short: where, long: where })
+  }
+  flag('list', 'a list', (f) => !!f.isArray)
+  flag('localized', 'localized', (f) => !!f.localized)
+  flag('required', 'required', (f) => !!f.required)
+  return out
 }
 
 export function compareManyTypes(columns: TypeColumn[]): ManyComparison {
@@ -139,12 +185,17 @@ export function compareManyTypes(columns: TypeColumn[]): ManyComparison {
   }
 
   const firstOrder = (g: Group) => Math.min(...g.idx.map((i) => entries[i].order))
-  const toRow = (g: Group): FieldGroup => ({
-    name: groupName(g, entries),
-    members: Object.fromEntries(g.idx.map((i) => [entries[i].typeId, entries[i].field])),
-    fuzzy: g.fuzzy,
-    differs: groupDiffers(g, entries),
-  })
+  const labelOf = (typeId: string) => columns.find((c) => c.id === typeId)?.label ?? typeId
+  const toRow = (g: Group): FieldGroup => {
+    const differences = groupDifferences(g, entries, labelOf)
+    return {
+      name: groupName(g, entries),
+      members: Object.fromEntries(g.idx.map((i) => [entries[i].typeId, entries[i].field])),
+      fuzzy: g.fuzzy,
+      differs: differences.length > 0,
+      differences,
+    }
+  }
   const size = (g: Group) => g.idx.length
   const sorted = [...groups].sort((x, y) => size(y) - size(x) || firstOrder(x) - firstOrder(y))
 
