@@ -18,6 +18,14 @@ import type { ContentField } from './types'
 import { normalize, similarity, FUZZY_THRESHOLD } from './compare-types'
 import { FIELD_TYPE_META } from './field-type-meta'
 
+/**
+ * Above this many fields across the selected types the matrix is refused: the
+ * similarity table is n² and the merge loop is quadratic in groups, so a
+ * board-wide selection with thousands of fields could hang the tab. No board
+ * a workshop produces comes near it.
+ */
+export const MAX_COMPARE_FIELDS = 2000
+
 export interface TypeColumn {
   id: string
   label: string

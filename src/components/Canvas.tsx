@@ -34,7 +34,7 @@ import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
-import { compareManyTypes, describeDifferences, differsInline, differsTitle, type TypeColumn } from '@/lib/compare-many'
+import { compareManyTypes, describeDifferences, differsInline, differsTitle, MAX_COMPARE_FIELDS, type TypeColumn } from '@/lib/compare-many'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
@@ -2190,7 +2190,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const compareMany = useMemo(() => {
     if (!compareColumnsJson) return null
     const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
-    return columns.length >= 3 ? compareManyTypes(columns) : null
+    if (columns.length < 3) return null
+    const fieldCount = columns.reduce((n, c) => n + c.fields.length, 0)
+    if (fieldCount > MAX_COMPARE_FIELDS) return { tooLarge: fieldCount }
+    return compareManyTypes(columns)
   }, [compareColumnsJson])
 
   const compareResult = (() => {
@@ -2492,7 +2495,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       {/* Structural comparison: which fields two content types share, where
           they differ, and which are unique to each. Aimed at the "do we
           really need both of these?" question from a model review. */}
-      {compareMany && <CompareMatrix result={compareMany} onClear={clearCompare} />}
+      {compareMany && 'tooLarge' in compareMany && (
+        <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-gray-600 flex items-center gap-3" data-testid="compare-too-large">
+          <span>Too many fields to compare at once ({compareMany.tooLarge}). Select fewer types.</span>
+          <button className="text-gray-400 hover:text-gray-700 transition-colors" onClick={clearCompare}>Clear</button>
+        </div>
+      )}
+      {compareMany && !('tooLarge' in compareMany) && <CompareMatrix result={compareMany} onClear={clearCompare} />}
 
       {compareResult && (
         <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl p-3 w-96 max-h-[70vh] overflow-y-auto">
