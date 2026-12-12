@@ -13,6 +13,11 @@
  *   d) selecting exactly two and pressing Compare still opens the pair view
  *   e) a fuzzy match is marked and a type disagreement says "differs"; types
  *      with the same fields are named together once
+ *   f) a compared card stays editable: double-clicking one of its fields
+ *      opens the editor even though the cards were box-selected
+ *   g) deleting a compared card hides the matrix (too few live columns), and
+ *      undoing the delete brings the card and the matrix back: the comparison
+ *      is restored with the state it described
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -125,7 +130,25 @@ const authorRow = await page.evaluate(() => { const grid = document.querySelecto
 check('e) the fuzzy row is marked and says differs (one is a reference)', /≈/.test(authorRow) && /differs/.test(authorRow), authorRow)
 const identical = await page.locator('[data-testid="compare-identical"]').allTextContents()
 check('e) three types with the same fields are named together once, no subset lines', identical.length === 1 && /Author Box, Byline and Credit have the same fields/.test(identical[0]) && (await page.locator('[data-testid="compare-subset"]').count()) === 0, identical)
-await page.screenshot({ path: '/tmp/cmw-probe/9-matrix.png', clip: { x: 0, y: cv.y + cv.height - 520, width: 760, height: 520 } })
+
+// f) box-selected and compared, a field is still editable
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+await selectRow(['hero', 'landing', 'advert']); await compareBtn.click(); await page.waitForTimeout(400)
+const slug = await box(`${node('landing')} :text("Slug")`)
+await page.mouse.dblclick(slug.x + slug.width / 2, slug.y + slug.height / 2); await page.waitForTimeout(300)
+check('f) double-clicking a field on a compared card opens its editor', (await page.locator(`${node('landing')} input`).count()) >= 1 && (await page.locator(MATRIX).count()) === 1)
+await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+
+// g) delete a compared card: the comparison closes and stays closed through undo
+await selectRow(['hero', 'landing', 'advert']); await compareBtn.click(); await page.waitForTimeout(400)
+const hb = await box(`${node('advert')} div.rounded-t-lg`)
+await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.waitForTimeout(200)
+await page.locator(`${node('advert')} [title="Delete content type"]`).click({ force: true }); await page.waitForTimeout(300)
+const confirm = page.locator('button:has-text("Delete")').last()
+if (await confirm.count()) { await confirm.click(); await page.waitForTimeout(300) }
+check('g) deleting a compared card hides the matrix', (await page.locator(MATRIX).count()) === 0 && (await page.locator(node('advert')).count()) === 0)
+await page.keyboard.press('Meta+z'); await page.waitForTimeout(500)
+check('g) undo brings the card back and the matrix with it', (await page.locator(node('advert')).count()) === 1 && (await page.locator(MATRIX).count()) === 1)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

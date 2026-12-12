@@ -334,6 +334,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     setTracedFields([])
     setIncomingTraceId(null)
     setCompareIds(typeIds)
+    // The cards usually got here by box selection, which leaves React Flow's
+    // selection rectangle over them; it would take every click meant for a
+    // field while the comparison is open. The cards stay selected.
+    dropSelectionRectRef.current?.()
   }, [])
 
   const handleTraceIncoming = useCallback((nodeId: string) => {
