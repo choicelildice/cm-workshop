@@ -2158,7 +2158,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     })
     const taken = new Set(nodesInBox(sized, box))
     setNodes((nds) => nds.map((n) => (!!n.selected === taken.has(n.id) ? n : { ...n, selected: taken.has(n.id) })))
-  }, [setNodes])
+    // React Flow also selected every edge touching a node it picked; an edge of
+    // a node this rule dropped must not stay selected, or Backspace deletes it
+    setEdges((eds) => eds.map((e) => {
+      const want = taken.has(e.source) || taken.has(e.target)
+      return !!e.selected === want ? e : { ...e, selected: want }
+    }))
+  }, [setNodes, setEdges])
 
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []

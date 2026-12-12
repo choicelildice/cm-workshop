@@ -9,6 +9,8 @@
  *   b) the selection rectangle hugs the lower card
  *   c) a box over a card's header takes it even when it covers little else
  *   d) a box in empty space next to a card takes nothing
+ *   e) a box that clips a card below its header by less than a fifth takes
+ *      neither the card nor its arrow, so Backspace leaves the arrow alone
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -37,7 +39,9 @@ await page.evaluate(() => {
     { id: 'tall', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Tall', fields: fields(20) } },
     { id: 'below', type: 'contentType', position: { x: 0, y: 510 }, data: { label: 'Below', fields: fields(3) } },
     { id: 'side', type: 'contentType', position: { x: 500, y: 510 }, data: { label: 'Side', fields: fields(3) } },
-  ], edges: [] }))
+    { id: 'src', type: 'contentType', position: { x: 1000, y: 0 }, data: { label: 'Source', fields: [{ id: 'ref1', name: 'link', type: 'reference', required: false, isArray: false }, ...fields(10)] } },
+    { id: 'dst', type: 'contentType', position: { x: 1000, y: 600 }, data: { label: 'Target', fields: fields(2) } },
+  ], edges: [{ id: 'e1', source: 'src', target: 'dst', sourceHandle: 'field-ref1', style: { stroke: '#0891B2', strokeWidth: 2 } }] }))
   localStorage.setItem('cm-workshop-current', 'bx'); localStorage.setItem('cm-workshop-tour-seen', '1'); localStorage.setItem('cm-workshop-nav-hint-seen', '1')
 })
 await page.goto(base + '/'); await page.waitForSelector('[data-tour="canvas"]'); await page.waitForTimeout(1500)
@@ -65,6 +69,16 @@ check('c) a box over a header takes the card', JSON.stringify(await selected()) 
 await clear()
 await drag(b.x + b.width + 20, b.y + 40, s.x - 20, b.y + 80)
 check('d) a box in empty space takes nothing', (await selected()).length === 0, await selected())
+
+// e) clip Source well below its header by a thin strip, then Backspace
+await clear()
+const src = await box('src')
+await drag(src.x + src.width + 30, src.y + src.height - 20, src.x + src.width - 30, src.y + src.height - 40)
+check('e) a thin clip below the header takes nothing', (await selected()).length === 0, await selected())
+const edgeSelected = await page.evaluate(() => document.querySelector('.react-flow__edge.selected') !== null)
+check('e) ...and leaves its arrow unselected', edgeSelected === false)
+await page.keyboard.press('Backspace'); await page.waitForTimeout(400)
+check('e) Backspace leaves the arrow in place', (await page.locator('.react-flow__edge').count()) === 1)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')
