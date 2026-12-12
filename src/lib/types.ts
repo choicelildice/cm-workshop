@@ -93,6 +93,8 @@ export interface SewnPiece {
   position: { x: number; y: number }
   /** Overlap with the piece above, in the sewn image's own pixels. */
   overlap: number
+  /** The card width it had, when it had been resized. */
+  width?: number
 }
 
 export interface ImageNodeData {

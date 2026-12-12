@@ -116,6 +116,8 @@ export interface SewInput<P> {
   id: string
   label: string
   position: { x: number; y: number }
+  /** The card width, when the input had been resized. */
+  width?: number
   /** Set when this input is itself a sewn image: its own recorded pieces. */
   pieces?: P[]
 }
@@ -133,8 +135,8 @@ export function flattenSewnRecord<P extends { overlap: number; position: { x: nu
   inputs: SewInput<P>[],
   overlaps: number[],
   scales: number[]
-): (P | { id: string; label: string; position: { x: number; y: number }; overlap: number })[] {
-  const record: (P | { id: string; label: string; position: { x: number; y: number }; overlap: number })[] = []
+): (P | { id: string; label: string; position: { x: number; y: number }; overlap: number; width?: number })[] {
+  const record: (P | { id: string; label: string; position: { x: number; y: number }; overlap: number; width?: number })[] = []
   inputs.forEach((input, i) => {
     const outer = overlaps[i] ?? 0
     if (input.pieces?.length) {
@@ -142,7 +144,7 @@ export function flattenSewnRecord<P extends { overlap: number; position: { x: nu
         record.push({ ...q, position: { ...q.position }, overlap: k === 0 ? outer : Math.round(q.overlap * (scales[i] ?? 1)) })
       })
     } else {
-      record.push({ id: input.id, label: input.label, position: { ...input.position }, overlap: outer })
+      record.push({ id: input.id, label: input.label, position: { ...input.position }, overlap: outer, ...(input.width ? { width: input.width } : {}) })
     }
   })
   return record
