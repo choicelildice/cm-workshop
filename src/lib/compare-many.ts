@@ -20,11 +20,18 @@ import { FIELD_TYPE_META } from './field-type-meta'
 
 /**
  * Above this many fields across the selected types the matrix is refused: the
- * similarity table is n² and the merge loop is quadratic in groups, so a
- * board-wide selection with thousands of fields could hang the tab. No board
- * a workshop produces comes near it.
+ * merge loop is quadratic in groups per merge, so a board-wide selection with
+ * many similar names could hang the tab. Measured on fuzzy-heavy fields: 600
+ * took 0.7 s, 1000 took 4 s, 2000 took 20 to 34 s; 500 keeps it under half a
+ * second. A typical workshop comparison is well under 100.
  */
-export const MAX_COMPARE_FIELDS = 2000
+export const MAX_COMPARE_FIELDS = 500
+
+/** The matrix, or how many fields made it too large to compute. */
+export function compareManyOrRefuse(columns: TypeColumn[]): ManyComparison | { tooLarge: number } {
+  const fieldCount = columns.reduce((n, c) => n + c.fields.length, 0)
+  return fieldCount > MAX_COMPARE_FIELDS ? { tooLarge: fieldCount } : compareManyTypes(columns)
+}
 
 export interface TypeColumn {
   id: string

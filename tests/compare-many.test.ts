@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareManyTypes, describeDifferences, differsInline, differsTitle } from '../src/lib/compare-many'
+import { compareManyTypes, compareManyOrRefuse, MAX_COMPARE_FIELDS, describeDifferences, differsInline, differsTitle } from '../src/lib/compare-many'
 import { compareContentTypes } from '../src/lib/compare-types'
 import type { ContentField } from '../src/lib/types'
 
@@ -137,4 +137,16 @@ test('inline detail falls back to the kinds when it would not fit', () => {
   ])
   assert.equal(differsInline(d), 'type, flags')
   assert.equal(differsTitle(d), 'Text in Hero, Reference in Landing Page; a list in Landing Page only; required in Hero only')
+})
+
+test('the matrix is computed at the field limit and refused one above it', () => {
+  // Same name everywhere, so pass 1 collapses it and the test stays fast
+  const cols = (total: number) => {
+    const per = total / 5
+    return Array.from({ length: 5 }, (_, t) => col(`T${t}`, Array.from({ length: per }, (_, i) => f(`field${i}`))))
+  }
+  const atLimit = compareManyOrRefuse(cols(MAX_COMPARE_FIELDS))
+  assert.ok(!('tooLarge' in atLimit))
+  const over = compareManyOrRefuse([...cols(MAX_COMPARE_FIELDS), col('Extra', [f('one more')])])
+  assert.deepEqual(over, { tooLarge: MAX_COMPARE_FIELDS + 1 })
 })

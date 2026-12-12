@@ -34,7 +34,7 @@ import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
-import { compareManyTypes, describeDifferences, differsInline, differsTitle, MAX_COMPARE_FIELDS, type TypeColumn } from '@/lib/compare-many'
+import { compareManyOrRefuse, describeDifferences, differsInline, differsTitle, type TypeColumn } from '@/lib/compare-many'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
@@ -2190,10 +2190,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const compareMany = useMemo(() => {
     if (!compareColumnsJson) return null
     const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
-    if (columns.length < 3) return null
-    const fieldCount = columns.reduce((n, c) => n + c.fields.length, 0)
-    if (fieldCount > MAX_COMPARE_FIELDS) return { tooLarge: fieldCount }
-    return compareManyTypes(columns)
+    return columns.length >= 3 ? compareManyOrRefuse(columns) : null
   }, [compareColumnsJson])
 
   const compareResult = (() => {
