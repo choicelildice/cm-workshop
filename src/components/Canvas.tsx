@@ -1452,7 +1452,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // state, and a board saved with it would reopen with an edge selected that
   // Backspace would then act on.
   const serializeEdges = useCallback(
-    (es: Edge[]) => es.map(({ selected: _selected, ...e }) => { void _selected; return e }),
+    (es: Edge[]) => es.map(({ selected: _selected, ...e }) => e),
     []
   )
   // The project-load effect flushes the outgoing board through this ref so
@@ -1518,7 +1518,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const serializeNodes = useCallback(
     (ns: Node[]) =>
       ns.map(({ selected: _selected, ...n }) => {
-        void _selected
         if (n.type === 'contentType') {
           // Everything callback-shaped is dropped, plus two pieces of derived
           // state: `hasClipboard` is transient, and `kinds` is global config
@@ -1534,21 +1533,14 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             tracedFieldColors: _tc, traceTargetColor: _ttc, isCompareSelected: _ics,
             isJumpTarget: _ijt, isIncomingTraceSubject: _iits, incomingTraceSourceColor: _itsc, ...rest
           } = n.data as unknown as ContentTypeNodeData
-          void onAddField; void onDeleteField; void onCopyField; void onPasteField
-          void onDropField; void onReorderField; void onUpdateField; void onRenameType
-          void onSetTypeKind; void onSetTypeEmoji; void onDeleteType; void onDuplicateType; void onTraceField
-          void onCompareType; void onTraceIncoming
-          void hasClipboard; void _kinds; void _tc; void _ttc; void _ics; void _ijt; void _iits; void _itsc
           return { ...n, data: rest }
         }
         if (n.type === 'image') {
           const { onDelete, onUnsew, imageUrl, ...rest } = n.data as unknown as ImageNodeData
-          void onDelete; void onUnsew; void imageUrl
           return { ...n, data: rest }
         }
         if (n.type === 'sticky') {
           const { onChangeText, onChangeColor, onDelete, ...rest } = n.data as unknown as StickyNodeData
-          void onChangeText; void onChangeColor; void onDelete
           return { ...n, data: rest }
         }
         return n
@@ -1747,7 +1739,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           // Saves from before serializeNodes dropped it may carry React Flow's
           // `selected`; a reopened board starts with nothing selected.
           const { selected: _wasSelected, ...n } = stored
-          void _wasSelected
           if (n.type === 'contentType') {
             const d = n.data as { label: string; fields: ContentField[]; kind?: ContentTypeKind; emoji?: string }
             // Boards saved before the field-type list was corrected may hold
