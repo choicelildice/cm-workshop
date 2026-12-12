@@ -68,8 +68,10 @@ ahead of review; PR descriptions from that period say so.
   that run. A stacked PR's GitHub base is its actual parent branch.
 - **Independent checks.** Code Review and QA run in parallel on the same
   commit. QA reproduces and bisects, then hands off; the developer finds the
-  cause. Security reviews anything touching auth, the API routes, share links
-  or dependencies.
+  cause. Security reviews any PR that touches auth, the API routes, share links,
+  dependencies, a new storage path (localStorage, IndexedDB, blob), new
+  rendering of user-supplied content, or anything that builds or consumes a
+  URL or data URL.
 - **Joe tries features** on the PR's Vercel preview for the exact commit before
   merge, from a "What to try" list in the PR body. Bug fixes and refactors skip
   this step.
