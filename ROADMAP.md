@@ -159,6 +159,13 @@ rather than letting it go stale.
 
 ## Later / under consideration
 
+- **Clamp stored image widths on load.** A resized image stores its width;
+  React Flow sizes the node frame from it as well as the card, so a value
+  outside 160..1600 (a hand-edited export, a future import shape) would size
+  the node off-board. Clamping it in the card alone was tried and backed
+  out, since the frame and hit area would stay at the stored size. The fix
+  is a clamp in the load path with a matching load-integrity normalisation
+  and test. Not reachable from the app today, which is why it waits.
 - **Unsew puts arrows back on the piece they pointed at.** Sewing moves an
   arrow into any piece onto the sewn image; unsewing today lands it on the
   top piece even if it pointed at a middle one, because the record stores
