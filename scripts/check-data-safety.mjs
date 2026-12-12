@@ -190,18 +190,64 @@ if (!/dispatchEvent\([\s\S]*?STORAGE_FAILED_EVENT/.test(projects)) {
   }
 }
 
+// ── 4c. The image keep-set also covers the open board, history and sewn pieces ─
+// allImageNodeIds covers stored boards; blobs that only the in-memory board,
+// the undo/redo stacks or a sewn image's recorded pieces still refer to must
+// be kept too, or undo and unsew bring back empty frames.
+{
+  const start = canvas.indexOf('const keep = allImageNodeIds()')
+  const end = canvas.indexOf('deleteImages(', start)
+  const keepBlock = start >= 0 && end > start ? canvas.slice(start, end) : ''
+  for (const [needle, what] of [
+    ['imageNodes.forEach(keepImage)', 'the open board’s images'],
+    ['undoStackRef.current', 'the undo stack'],
+    ['redoStackRef.current', 'the redo stack'],
+    ['.pieces', 'sewn images’ recorded pieces'],
+  ]) {
+    if (!keepBlock.includes(needle)) {
+      problems.push(`components/Canvas.tsx: the image keep-set no longer covers ${what} (expected ${needle} between allImageNodeIds() and deleteImages())`)
+    }
+  }
+}
+
 // ── 7. New fields on saved data must be optional ────────────────────────
-// A required field breaks every board saved before it existed.
+// A required field breaks every board saved before it existed. Per stored
+// shape, the fields that existed when it was first persisted and are always
+// written; anything else must be optional.
 const types = readFileSync(join(SRC, 'lib/types.ts'), 'utf8')
-const contentField = types.match(/export interface ContentField \{([^}]*)\}/s)?.[1] ?? ''
-for (const line of contentField.split('\n')) {
-  const m = line.match(/^\s*(\w+)\s*:/)
-  // id, name, type, required, isArray predate persistence and are always written
-  if (m && !['id', 'name', 'type', 'required', 'isArray'].includes(m[1])) {
-    problems.push(
-      `lib/types.ts: ContentField.${m[1]} is required; fields added after launch must be optional ` +
-        'or boards saved earlier will not load'
-    )
+const launchFields = {
+  ContentField: ['id', 'name', 'type', 'required', 'isArray'],
+  // imageUrl and the callbacks are runtime-only (stripped before storing) but
+  // have always been required on the in-memory shape
+  ImageNodeData: ['imageUrl', 'label', 'onDelete'],
+  StickyNodeData: ['text', 'onChangeText', 'onChangeColor', 'onDelete'],
+  SewnPiece: ['id', 'label', 'position', 'overlap'],
+}
+/** The text between an interface's braces, nested braces included. */
+function interfaceBody(source, name) {
+  const open = source.indexOf(`export interface ${name} {`)
+  if (open < 0) return undefined
+  let depth = 0
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === '{') depth++
+    else if (source[i] === '}' && --depth === 0) return source.slice(source.indexOf('{', open) + 1, i)
+  }
+  return undefined
+}
+for (const [name, allowed] of Object.entries(launchFields)) {
+  const body = interfaceBody(types, name)
+  if (body === undefined) {
+    problems.push(`lib/types.ts: interface ${name} not found; update check-data-safety.mjs if it was renamed`)
+    continue
+  }
+  for (const line of body.split('\n')) {
+    const m = line.match(/^\s*(\w+)\s*:/)
+    if (m && !allowed.includes(m[1])) {
+      problems.push(
+        `lib/types.ts: ${name}.${m[1]} is required; fields added after launch must be optional ` +
+          'or boards saved earlier will not load'
+      )
+    }
   }
 }
 

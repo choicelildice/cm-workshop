@@ -56,9 +56,9 @@ carries a reason.
   alias moves with the head, so do not hand that one to Joe.
 - E2E scripts follow `multi-select.mjs`: checks named a), b), c) that read as
   the PR's claims.
-- React Compiler lint rules forbid ref writes during render (write
+- React Compiler lint rules forbid ref writes during render: write
   latest-value refs in a `useLayoutEffect` declared before any hook captures
-  them) and flag `useRef(valueFromAHook)`.
+  them.
 - Overlays own the keyboard: register key listeners once and read changing
   values through refs, and have Canvas's handler return early while the
   overlay is open. After a programmatic reselection, drop React Flow's
