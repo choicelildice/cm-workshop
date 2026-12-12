@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -34,7 +34,7 @@ import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareContentTypes } from '@/lib/compare-types'
-import { compareManyTypes } from '@/lib/compare-many'
+import { compareManyTypes, type TypeColumn } from '@/lib/compare-many'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
@@ -314,9 +314,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     setTracedFields([])
     setIncomingTraceId(null)
     setCompareIds((prev) => {
-      // A pair was showing: any Cmd-click starts a fresh single selection,
-      // rather than trying to extend a finished comparison
-      if (prev.length === 2) return [nodeId]
+      // A pair or a matrix was showing: any Cmd-click starts a fresh single
+      // selection, rather than trying to extend a finished comparison
+      if (prev.length >= 2) return [nodeId]
       // Nothing selected yet: this is the first pick
       if (prev.length === 0) return [nodeId]
       // One already selected: clicking it again cancels; a different card
@@ -2169,17 +2169,25 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    * shows up immediately.
    */
   // Three or more: the matrix. Derived from live node data like the pair
-  // view, so an edit to a card while the panel is open shows at once.
-  const compareMany = (() => {
-    if (compareIds.length < 3) return null
-    const columns = compareIds.flatMap((id) => {
-      const node = nodes.find((n) => n.id === id)
-      if (!node || node.type !== 'contentType') return []
-      const d = node.data as unknown as ContentTypeNodeData
-      return [{ id, label: d.label, fields: d.fields }]
-    })
+  // view, so an edit to a card while the panel is open shows at once, but
+  // only recomputed when the compared columns' content changes: `nodes`
+  // changes on every drag frame, and the grouping is not free. The columns
+  // travel as a JSON string so the memo's key is also its input.
+  const compareColumnsJson = compareIds.length >= 3
+    ? JSON.stringify(
+        compareIds.flatMap((id) => {
+          const node = nodes.find((n) => n.id === id)
+          if (!node || node.type !== 'contentType') return []
+          const d = node.data as unknown as ContentTypeNodeData
+          return [{ id, label: d.label, fields: d.fields }]
+        })
+      )
+    : ''
+  const compareMany = useMemo(() => {
+    if (!compareColumnsJson) return null
+    const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
     return columns.length >= 3 ? compareManyTypes(columns) : null
-  })()
+  }, [compareColumnsJson])
 
   const compareResult = (() => {
     if (!comparePair) return null

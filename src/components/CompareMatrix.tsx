@@ -1,8 +1,7 @@
 'use client'
 
 import { Fragment } from 'react'
-import TypeBadge from '@/components/TypeBadge'
-import { FIELD_TYPES } from '@/lib/field-types'
+import TypeBadge, { typeLabel } from '@/components/TypeBadge'
 import type { FieldGroup, ManyComparison } from '@/lib/compare-many'
 
 interface Props {
@@ -74,7 +73,7 @@ export default function CompareMatrix({ result, onClear }: Props) {
                 {band.title}
               </div>
               {band.rows.map((row) => (
-                <Fragment key={`${band.title}-${row.name}-${Object.keys(row.members).join('|')}`}>
+                <Fragment key={Object.values(row.members).map((m) => m.id).join('|')}>
                   <div className="truncate text-gray-700 flex items-center gap-1" title={row.name}>
                     <span className="truncate">{row.name}</span>
                     {row.fuzzy && <span className="text-[9px] text-gray-400 flex-shrink-0" title="Names differ slightly between types">≈</span>}
@@ -85,7 +84,7 @@ export default function CompareMatrix({ result, onClear }: Props) {
                     return (
                       <div key={c.id} className="flex items-center justify-center py-0.5" data-testid={field ? 'compare-cell-has' : 'compare-cell-empty'}>
                         {field ? (
-                          <TypeBadge type={field.type} isArray={field.isArray} title={`${field.name} · ${FIELD_TYPES[field.type].label}${field.isArray ? ' · List' : ''}`} />
+                          <TypeBadge type={field.type} isArray={field.isArray} title={`${field.name} · ${typeLabel(field.type, field.isArray)}`} />
                         ) : (
                           <span className="w-1.5 h-1.5 rounded-full bg-gray-200" />
                         )}

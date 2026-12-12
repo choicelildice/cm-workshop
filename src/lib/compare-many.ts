@@ -45,59 +45,87 @@ export interface ManyComparison {
   identical: string[][]
 }
 
+/** Every field across every column, indexed once; groups hold indices into this. */
+interface Entry {
+  typeId: string
+  field: ContentField
+  norm: string
+  /** Column index * 1000 + position in the column: 1000 is simply more fields than a type will have. */
+  order: number
+}
+
 interface Group {
-  members: Record<string, ContentField>
-  names: string[]
+  /** Indices into the entry list, at most one per type. */
+  idx: number[]
+  types: Set<string>
   fuzzy: boolean
 }
 
-function groupName(g: Group): string {
+function groupName(g: Group, entries: Entry[]): string {
   const counts = new Map<string, number>()
-  for (const n of g.names) counts.set(n, (counts.get(n) ?? 0) + 1)
-  let best = g.names[0]
-  for (const n of g.names) if ((counts.get(n) ?? 0) > (counts.get(best) ?? 0)) best = n
+  const names = g.idx.map((i) => entries[i].field.name)
+  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1)
+  let best = names[0]
+  for (const n of names) if ((counts.get(n) ?? 0) > (counts.get(best) ?? 0)) best = n
   return best
 }
 
-/** The closest two groups could be, by name: the best similarity across their members' names. */
-function groupSimilarity(a: Group, b: Group): number {
-  let best = 0
-  for (const x of a.names) for (const y of b.names) best = Math.max(best, similarity(normalize(x), normalize(y)))
-  return best
-}
-
-function groupDiffers(g: Group): boolean {
-  const fields = Object.values(g.members)
+function groupDiffers(g: Group, entries: Entry[]): boolean {
+  const fields = g.idx.map((i) => entries[i].field)
   return fields.some((f) => fieldDiffers(fields[0], f) !== null)
 }
 
 export function compareManyTypes(columns: TypeColumn[]): ManyComparison {
+  const entries: Entry[] = []
+  columns.forEach((col, ci) =>
+    col.fields.forEach((f, fi) => entries.push({ typeId: col.id, field: f, norm: normalize(f.name), order: ci * 1000 + fi }))
+  )
+  const n = entries.length
+
+  // Name similarity for every pair of fields, computed once: the merge loop
+  // below asks for it repeatedly, and an edit distance per ask made the matrix
+  // cost millions of comparisons per render on a real board.
+  const sim = new Float32Array(n * n)
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const s = entries[i].norm === entries[j].norm ? 1 : similarity(entries[i].norm, entries[j].norm)
+      sim[i * n + j] = s
+      sim[j * n + i] = s
+    }
+  }
+  /** The closest two groups could be, by name: the best similarity across their members. */
+  const groupSimilarity = (a: Group, b: Group) => {
+    let best = 0
+    for (const i of a.idx) for (const j of b.idx) if (sim[i * n + j] > best) best = sim[i * n + j]
+    return best
+  }
+
   // Pass 1: one group per distinct normalised name, at most one field per type
   const byName = new Map<string, Group>()
   const groups: Group[] = []
-  for (const col of columns) {
-    for (const f of col.fields) {
-      const key = normalize(f.name)
-      let g = byName.get(key)
-      if (g && col.id in g.members) g = undefined // a second same-named field in one type starts its own
-      if (!g) {
-        g = { members: {}, names: [], fuzzy: false }
-        groups.push(g)
-        if (!byName.has(key)) byName.set(key, g)
-      }
-      g.members[col.id] = f
-      g.names.push(f.name)
+  entries.forEach((e, i) => {
+    let g = byName.get(e.norm)
+    if (g && g.types.has(e.typeId)) g = undefined // a second same-named field in one type starts its own
+    if (!g) {
+      g = { idx: [], types: new Set(), fuzzy: false }
+      groups.push(g)
+      if (!byName.has(e.norm)) byName.set(e.norm, g)
     }
-  }
+    g.idx.push(i)
+    g.types.add(e.typeId)
+  })
 
-  // Pass 2: merge the globally closest disjoint pair while similar enough,
-  // so the best match claims first rather than iteration order deciding.
+  // Pass 2: merge the globally closest pair of groups that share no type,
+  // while similar enough, so the best match claims first rather than
+  // iteration order deciding.
   for (;;) {
     let best: { a: number; b: number; score: number } | null = null
     for (let i = 0; i < groups.length; i++) {
       for (let j = i + 1; j < groups.length; j++) {
         const a = groups[i], b = groups[j]
-        if (Object.keys(a.members).some((t) => t in b.members)) continue
+        let disjoint = true
+        for (const t of a.types) if (b.types.has(t)) { disjoint = false; break }
+        if (!disjoint) continue
         const score = groupSimilarity(a, b)
         if (score >= FUZZY_THRESHOLD && (!best || score > best.score)) best = { a: i, b: j, score }
       }
@@ -105,20 +133,22 @@ export function compareManyTypes(columns: TypeColumn[]): ManyComparison {
     if (!best) break
     const a = groups[best.a], b = groups[best.b]
     groups.splice(best.b, 1)
-    a.members = { ...a.members, ...b.members }
-    a.names = [...a.names, ...b.names]
+    a.idx.push(...b.idx)
+    for (const t of b.types) a.types.add(t)
     a.fuzzy = true
   }
 
-  const order = new Map<string, number>()
-  columns.forEach((col, ci) => col.fields.forEach((f, fi) => order.set(f.id, ci * 1000 + fi)))
-  const firstOrder = (g: Group) => Math.min(...Object.values(g.members).map((f) => order.get(f.id) ?? 0))
-
-  const toRow = (g: Group): FieldGroup => ({ name: groupName(g), members: g.members, fuzzy: g.fuzzy, differs: groupDiffers(g) })
-  const size = (g: Group) => Object.keys(g.members).length
+  const firstOrder = (g: Group) => Math.min(...g.idx.map((i) => entries[i].order))
+  const toRow = (g: Group): FieldGroup => ({
+    name: groupName(g, entries),
+    members: Object.fromEntries(g.idx.map((i) => [entries[i].typeId, entries[i].field])),
+    fuzzy: g.fuzzy,
+    differs: groupDiffers(g, entries),
+  })
+  const size = (g: Group) => g.idx.length
   const sorted = [...groups].sort((x, y) => size(y) - size(x) || firstOrder(x) - firstOrder(y))
 
-  const inAll = sorted.filter((g) => size(g) === columns.length && columns.length > 1).map(toRow)
+  const inAll = sorted.filter((g) => size(g) === columns.length).map(toRow)
   const inSome = sorted.filter((g) => size(g) > 1 && size(g) < columns.length).map(toRow)
   const inOne = sorted.filter((g) => size(g) === 1).map(toRow)
 
@@ -126,7 +156,7 @@ export function compareManyTypes(columns: TypeColumn[]): ManyComparison {
   // that cover each other have the same fields; those are reported together
   // as identical rather than as a pair of subsets each way.
   const covers = (a: TypeColumn, b: TypeColumn) =>
-    a.fields.length > 0 && groups.filter((g) => a.id in g.members).every((g) => b.id in g.members)
+    a.fields.length > 0 && groups.filter((g) => g.types.has(a.id)).every((g) => g.types.has(b.id))
   const identical: string[][] = []
   const placed = new Set<string>()
   for (const a of columns) {

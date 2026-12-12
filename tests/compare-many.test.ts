@@ -81,3 +81,13 @@ test('an empty column is never a subset, and does not break the bands', () => {
   assert.equal(r.inAll.length, 0, 'nothing is in all three when one has nothing')
   assert.ok(r.subsets.every((s) => s.of !== 'Empty'))
 })
+
+test('a fuzzy merge is blocked when the groups share a type', () => {
+  // A has both spellings; B's author_ref may join A's authorRef (exact after
+  // normalising) but can never also absorb A's author, which shares type A.
+  const r = compareManyTypes([col('A', [f('author'), f('authorRef')]), col('B', [f('author_ref', 'reference')]), col('C', [f('bio')])])
+  const rows = [...r.inAll, ...r.inSome, ...r.inOne]
+  const joined = rows.find((g) => 'B' in g.members)!
+  assert.equal(joined.members.A.name, 'authorRef')
+  assert.ok(rows.some((g) => Object.keys(g.members).length === 1 && g.members.A?.name === 'author'), 'author stays its own row')
+})
