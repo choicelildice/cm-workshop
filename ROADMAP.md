@@ -8,16 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-- **Resize images on the canvas.** Image cards are a fixed 320px wide today.
-  Decisions: React Flow's NodeResizer, as the sticky already uses; aspect
-  ratio locked so a screenshot never distorts; a minimum and a sensible
-  maximum; handles only while the image is selected, so box-select and group
-  drag are unaffected. The width is one optional field on the image node
-  (height follows the aspect ratio), so boards saved earlier load at the
-  default width; sewn images are ordinary image nodes and get it for free;
-  PNG export renders the resized width (export what you see); share links
-  already drop images, so nothing changes there. Small PR with an e2e check,
-  after Unsew.
 - **Compare three or more types at once.** Today's compare is a diff of two
   cards: fields paired fuzzily by name, then shared / differs / unique to
   each, laid out as two columns. With three or more that layout breaks, so
@@ -49,6 +39,14 @@ rather than letting it go stale.
 
 ## Recently shipped
 
+- Resize images on the canvas: select an image and drag either side handle.
+  The picture keeps its aspect ratio, so the height follows; widths run from
+  160 to 1600px. Handles only exist on a selected card, so box-select and
+  group drag are untouched. The width is one optional field on the image
+  node and height is never stored, so boards saved earlier load at the old
+  320px; sewn images are ordinary images and resize too, and a resized piece
+  comes back at its width when unsewn; PNG export renders what you see
+  (Dec 2026)
 - Unsew a sewn image, from the image card or the selection toolbar: the
   original screenshots come back where they were, selected, and the sewn
   image goes, one undo step. A sewn image now records what it was made from
