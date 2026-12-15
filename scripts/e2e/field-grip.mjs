@@ -104,15 +104,17 @@ check('b) ...and a fast one moves it back up by one', fastDown && same(await ord
   const h = await rowHeight(page)
   await page.mouse.move(g.x, g.y); await page.mouse.down()
   await page.mouse.move(g.x, g.y + h, { steps: 4 }); await page.waitForTimeout(250)
-  const authorShift = await page.evaluate((sel) => {
+  // The slide is in the card's own pixels, so it is compared with the row's unscaled height
+  const { authorShift, rowLocal } = await page.evaluate((sel) => {
     const row = [...document.querySelectorAll(`${sel} [data-field-row]`)].find((r) => r.textContent.includes('Author'))
-    return row ? new DOMMatrix(getComputedStyle(row).transform).m42 : null
+    return { authorShift: row ? new DOMMatrix(getComputedStyle(row).transform).m42 : null, rowLocal: row?.offsetHeight ?? 0 }
   }, POST)
-  check('c) mid-drag the next row has slid up a row to open the gap', authorShift !== null && authorShift < -h * 0.5, { authorShift, h })
+  const slid = authorShift !== null && rowLocal > 0 && Math.abs(authorShift + rowLocal) < 1
+  check('c) mid-drag the next row has slid up a row to open the gap', slid, { authorShift, rowLocal })
   await page.keyboard.press('Escape'); await page.waitForTimeout(150)
   await page.mouse.up(); await page.waitForTimeout(300)
   // Only meaningful if the drag was live when Esc was pressed, which c) shows
-  check('d) Esc mid-drag keeps the order, and the release does nothing', authorShift < -h * 0.5 && same(await order(page), ORIGINAL), await order(page))
+  check('d) Esc mid-drag keeps the order, and the release does nothing', slid && same(await order(page), ORIGINAL), await order(page))
 }
 
 // e)
