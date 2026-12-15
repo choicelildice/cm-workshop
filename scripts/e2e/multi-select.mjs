@@ -149,7 +149,7 @@ let v1 = await vp()
 check('h) scroll pans, no zoom', translate(v0)[1] !== translate(v1)[1] && scale(v0) === scale(v1), { v0, v1 })
 // React Flow zooms on Cmd+scroll on macOS and Ctrl+scroll elsewhere
 await page.keyboard.down('ControlOrMeta'); await page.mouse.wheel(0, -200); await page.keyboard.up('ControlOrMeta'); await page.waitForTimeout(300)
-check('h) Cmd+scroll zooms', scale(await vp()) > scale(v1), { before: v1, after: await vp() })
+check('h) Cmd/Ctrl+scroll zooms', scale(await vp()) > scale(v1), { before: v1, after: await vp() })
 v0 = await vp(); await page.keyboard.down('Space'); await page.mouse.move(far.x, far.y); await page.mouse.down(); await page.mouse.move(far.x - 80, far.y - 40, { steps: 6 }); await page.mouse.up(); await page.keyboard.up('Space'); await page.waitForTimeout(200)
 check('h) Space+drag pans', v0 !== await vp())
 v0 = await vp(); await page.mouse.move(far.x, far.y); await page.mouse.down({ button: 'right' }); await page.mouse.move(far.x - 80, far.y - 40, { steps: 6 }); await page.mouse.up({ button: 'right' }); await page.waitForTimeout(200)

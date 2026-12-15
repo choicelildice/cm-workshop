@@ -1,6 +1,7 @@
 name: e2e
 
-# The gates and every scripts/e2e script against a production build, in the
+# Every gate: the build (data-safety check, unit tests, Next build), tsc,
+# lint, and every scripts/e2e script against that production build in the
 # runner's Google Chrome. No secrets: the server runs with no access code, so
 # the scripts skip the login page.
 on:
@@ -13,7 +14,8 @@ permissions:
 
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push supersedes a PR run; a run on main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   e2e:
@@ -38,6 +40,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npx tsc --noEmit
+      - run: npm run lint
       - name: Start the production build
         run: |
           mkdir -p "$E2E_ARTIFACTS"
