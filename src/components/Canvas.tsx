@@ -122,14 +122,12 @@ function FlowControls({
   jumpToRef,
   screenToFlowRef,
   getZoomRef,
-  dropSelectionRectRef,
   boxStartRef,
 }: {
   fitViewRef: React.MutableRefObject<(() => void) | null>
   jumpToRef: React.MutableRefObject<((nodeId: string) => void) | null>
   screenToFlowRef: React.MutableRefObject<((pos: { x: number; y: number }) => { x: number; y: number }) | null>
   getZoomRef: React.MutableRefObject<(() => number) | null>
-  dropSelectionRectRef: React.MutableRefObject<(() => void) | null>
   boxStartRef: React.MutableRefObject<(() => { start: { x: number; y: number } } | null) | null>
 }) {
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getZoom } = useReactFlow()
@@ -147,12 +145,6 @@ function FlowControls({
       fitView({ nodes: [{ id: nodeId }], duration: 400, padding: '160px', minZoom: 0.5, maxZoom: 1.25 })
     screenToFlowRef.current = screenToFlowPosition
     getZoomRef.current = getZoom
-    // After a box selection React Flow draws a rectangle over the selected
-    // nodes (it is how the group is dragged) and keeps it until the next
-    // click. When the board replaces the selection itself (a sew, an unsew, a
-    // duplicate), that rectangle would sit over the new nodes and take their
-    // hover, so it is dropped; the new nodes stay selected.
-    dropSelectionRectRef.current = () => store.setState({ nodesSelectionActive: false })
     // Where the box selection in progress was pressed, in flow coordinates.
     // React Flow records it at pointerdown; onSelectionStart fires only once
     // the pointer has moved, so its event is already past the start.
@@ -161,7 +153,19 @@ function FlowControls({
       if (!r) return null
       return { start: { x: r.startX, y: r.startY } }
     }
-  }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef, store, dropSelectionRectRef, boxStartRef])
+  }, [fitView, fitViewRef, jumpToRef, screenToFlowPosition, screenToFlowRef, getZoom, getZoomRef, store, boxStartRef])
+
+  // The board never shows React Flow's nodes-selection rectangle: laid over
+  // the cards after a box selection, it would take every press meant for
+  // them. Selected cards still drag as a group, since React Flow moves every
+  // selected node with the one dragged. The listener runs inside the store
+  // update that raises the flag, so the rectangle never renders.
+  useEffect(() => {
+    if (store.getState().nodesSelectionActive) store.setState({ nodesSelectionActive: false })
+    return store.subscribe((s) => {
+      if (s.nodesSelectionActive) store.setState({ nodesSelectionActive: false })
+    })
+  }, [store])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -266,7 +270,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const containerRef = useRef<HTMLDivElement>(null)
   const screenToFlowRef = useRef<((pos: { x: number; y: number }) => { x: number; y: number }) | null>(null)
   const getZoomRef = useRef<(() => number) | null>(null)
-  const dropSelectionRectRef = useRef<(() => void) | null>(null)
   const getBoxStartRef = useRef<(() => { start: { x: number; y: number } } | null) | null>(null)
 
   // pushHistory is defined further down (it needs serializeNodes), so handlers
@@ -364,10 +367,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     setTracedFields([])
     setIncomingTraceId(null)
     setCompareIds(typeIds)
-    // The cards usually got here by box selection, which leaves React Flow's
-    // selection rectangle over them; it would take every click meant for a
-    // field while the comparison is open. The cards stay selected.
-    dropSelectionRectRef.current?.()
   }, [])
 
   const handleTraceIncoming = useCallback((nodeId: string) => {
@@ -707,7 +706,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       })
 
       setNodes((nds) => [...nds.map((n) => (n.selected ? { ...n, selected: false } : n)), ...copies])
-      dropSelectionRectRef.current?.()
     },
     [setNodes, mark]
   )
@@ -781,7 +779,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           ...restored,
         ])
         setEdges((eds) => eds.map((e) => (e.target === nodeId ? { ...e, target: pieces[0].id } : e)))
-        dropSelectionRectRef.current?.()
       })
     },
     [setNodes, setEdges, mark, handleDeleteImage, showNotice]
@@ -838,7 +835,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         }
         return out
       })
-      dropSelectionRectRef.current?.()
     },
     [sewing, setNodes, setEdges, mark, handleDeleteImage, unsewImage]
   )
@@ -1893,6 +1889,32 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [placement, sewing, deleteSelection, clearCompare, clearIncomingTrace, cancelPendingDelete])
 
+  // Arrow keys nudge the selection when nothing else has the keyboard: 5px,
+  // 20px with Shift, as React Flow nudges from a focused card (that path
+  // calls preventDefault, so it is not moved twice). Focus on anything but
+  // the page or the board itself, and any open overlay, keeps the key.
+  useEffect(() => {
+    const STEP: Record<string, { x: number; y: number }> = {
+      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      const dir = STEP[e.key]
+      if (!dir || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if (sewing || placement || addFieldTarget || pendingDelete) return
+      const t = e.target as HTMLElement | null
+      if (t && t !== document.body && !(t.classList.contains('react-flow') || t.classList.contains('react-flow__pane'))) return
+      const movable = (n: Node) => !!n.selected && n.draggable !== false
+      if (!nodesRef.current.some(movable)) return
+      e.preventDefault()
+      const by = e.shiftKey ? 20 : 5
+      setNodes((nds) => nds.map((n) => (movable(n)
+        ? { ...n, position: { x: n.position.x + dir.x * by, y: n.position.y + dir.y * by } }
+        : n)))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [sewing, placement, addFieldTarget, pendingDelete, setNodes])
+
   // Flush on tab close. Saves are debounced 400ms, so a change made just
   // before closing would otherwise never reach storage.
   useEffect(() => {
@@ -2350,7 +2372,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
            clickable via their visible stroke (see globals.css). */
         defaultEdgeOptions={{ interactionWidth: 0 }}
       >
-        <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} dropSelectionRectRef={dropSelectionRectRef} boxStartRef={getBoxStartRef} />
+        <FlowControls fitViewRef={fitViewRef} jumpToRef={jumpToRef} screenToFlowRef={screenToFlowRef} getZoomRef={getZoomRef} boxStartRef={getBoxStartRef} />
 
         {!isPlacing && (
           <SelectionToolbar

@@ -4,7 +4,7 @@
  *
  * Any card the box overlaps is taken, judged from the board's own geometry,
  * and what highlights during the drag is what is selected on release:
- *   a) a box around a card takes it, and the selection rectangle hugs it
+ *   a) a box around a card takes it, and leaves no selection rectangle over it
  *   b) mid-drag, the card under the box is already highlighted
  *   c) a box clipping a card's corner takes it
  *   d) a box in empty space next to a card takes nothing
@@ -54,8 +54,7 @@ const clear = async () => { const c = await page.locator('[data-tour="canvas"]')
 const s = await box('side')
 await drag(s.x + s.width + 30, s.y + s.height + 20, s.x - 20, s.y - 4)
 check('a) the boxed card is taken', JSON.stringify(await selected()) === '["side"]', await selected())
-const rect = await page.evaluate(() => document.querySelector('.react-flow__nodesselection-rect')?.getBoundingClientRect().toJSON())
-check('a) the selection rectangle hugs it', rect && Math.abs(rect.top - s.y) < 3 && Math.abs(rect.height - s.height) < 3, { rect, s })
+check('a) no selection rectangle is left over it', (await page.locator('.react-flow__nodesselection').count()) === 0)
 
 // b) highlight during the drag equals the result: stop mid-drag and look
 await clear()
