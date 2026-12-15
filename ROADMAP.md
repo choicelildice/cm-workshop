@@ -13,9 +13,6 @@ Card interactions follow the UX Designer's "select first, then act" model
 a click on a card selects it, a press-drag moves it, and every other action
 sits on the selection toolbar or on a small visible control.
 
-- **Reorder fields by a grip.** A ⋮⋮ grip on each row reorders the field on
-  pointer events, at any speed, with a live gap preview and Esc to cancel;
-  a press-drag on the row body moves the card instead.
 - **One click model.** A plain click anywhere on a card only selects it;
   Shift or Cmd/Ctrl adds. The → arrow on a reference row traces that field
   (Shift-click adds a second), and the incoming trace moves to the toolbar
@@ -39,6 +36,11 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Reorder fields by the grip: hover a field and drag the ⋮⋮ at its left
+  edge. It works the same slow or fast, at any zoom and with touch; the
+  other fields slide apart to show where it will land, Esc cancels, and
+  one drop is one undo step. A press-drag anywhere else on a field now
+  moves the card, like the rest of the card does (Dec 2026)
 - Compare two or more content types at once: select them and the
   toolbar's Compare opens a matrix, one row per field and one column per
   type with the field's badge where the type has it, rows banded into "in

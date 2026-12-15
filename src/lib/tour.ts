@@ -50,7 +50,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'canvas',
     title: 'Edit anything in place',
     body:
-      'Double-click a field to rename it or change its type. Drag fields to reorder them. ' +
+      'Double-click a field to rename it or change its type. Drag a field’s ⋮⋮ grip to reorder it. ' +
       'Drag from a Reference field’s green dot to another card to draw a relationship, ' +
       'which becomes a real validation on export. Drag a box around several cards to move ' +
       'or delete them together; Shift-click adds one more. Scroll to move around the ' +

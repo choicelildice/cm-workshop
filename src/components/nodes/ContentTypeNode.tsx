@@ -1,8 +1,8 @@
 'use client'
 
-import { memo, useState, useRef, useEffect } from 'react'
+import { memo, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { NodeProps, Handle, Position, useUpdateNodeInternals } from '@xyflow/react'
-import { Trash2, X, Copy, Clipboard, ArrowRight, Check, Palette, Pencil, Smile } from 'lucide-react'
+import { Trash2, X, Copy, Clipboard, ArrowRight, Check, Palette, Pencil, Smile, GripVertical } from 'lucide-react'
 import { ContentTypeNodeData, ContentField, FieldType } from '@/lib/types'
 import {
   FIELD_TYPE_OPTIONS,
@@ -12,10 +12,18 @@ import {
   ICON_WEIGHT,
   ICON_SIZE,
 } from '@/lib/field-types'
-import { DRAG_TYPE, REORDER_TYPE, LibraryField } from '@/lib/field-library'
+import { DRAG_TYPE, LibraryField } from '@/lib/field-library'
+import { GRIP_DRAG_THRESHOLD, reorderTarget, liftedOffset, rowShift, reorderIndex } from '@/lib/field-reorder'
 import TypeBadge from '@/components/TypeBadge'
 
 interface PendingField { type: FieldType; isArray: boolean; name: string; required: boolean; localized: boolean }
+
+/** The grip's pointer handlers, one set per card, shared by its rows. */
+interface GripHandlers {
+  down: (e: React.PointerEvent, index: number, fieldId: string) => void
+  move: (e: React.PointerEvent) => void
+  up: (e: React.PointerEvent, cancelled: boolean) => void
+}
 
 function FieldRowInner({
   field,
@@ -23,7 +31,9 @@ function FieldRowInner({
   index,
   onDelete,
   onCopy,
-  onReorder,
+  grip,
+  offset,
+  lifted,
   onUpdate,
   onTrace,
   traceColor,
@@ -33,32 +43,27 @@ function FieldRowInner({
   index: number
   onDelete: (nodeId: string, fieldId: string) => void
   onCopy: (field: ContentField) => void
-  onReorder: (nodeId: string, fieldId: string, toIndex: number) => void
+  grip: GripHandlers
+  /** Vertical offset in card pixels while a field is being reordered. */
+  offset: number
+  /** True for the row being dragged by its grip. */
+  lifted: boolean
   onUpdate: (nodeId: string, fieldId: string, patch: Partial<Omit<ContentField, 'id'>>) => void
   onTrace: (nodeId: string, fieldId: string, additive: boolean) => void
   /** Trace colour when this field is selected, else undefined. */
   traceColor?: string
 }) {
   const [hovered, setHovered] = useState(false)
-  const [dragging, setDragging] = useState(false)
   const [editing, setEditing] = useState(false)
   const [typeOpen, setTypeOpen] = useState(false)
   const [draft, setDraft] = useState(field.name)
   const editRef = useRef<HTMLInputElement>(null)
-  const [insertAt, setInsertAt] = useState<'above' | 'below' | null>(null)
-  // On dragstart, e.target is the draggable row itself rather than the element
-  // actually under the pointer, so whether the gesture began on the connection
-  // handle has to be recorded at mousedown time.
-  const startedOnConnectRef = useRef(false)
   const isLinkable = field.type === 'reference'
 
   // A click that moved is a drag-to-reorder, not a trace
   const pressRef = useRef<{ x: number; y: number } | null>(null)
 
   function handleMouseDown(e: React.MouseEvent) {
-    startedOnConnectRef.current = !!(e.target as HTMLElement).closest(
-      '[data-connect-zone], .react-flow__handle'
-    )
     pressRef.current = { x: e.clientX, y: e.clientY }
   }
 
@@ -75,42 +80,6 @@ function FieldRowInner({
     e.stopPropagation()
     // Cmd/Ctrl-click adds to the selection rather than replacing it
     onTrace(nodeId, field.id, e.metaKey || e.ctrlKey)
-  }
-
-  function handleDragStart(e: React.DragEvent) {
-    // A drag off the connection handle must stay a React Flow connect
-    // gesture, not become an HTML5 reorder drag of the row it sits in.
-    if (startedOnConnectRef.current) {
-      e.preventDefault()
-      return
-    }
-    e.dataTransfer.setData(REORDER_TYPE, JSON.stringify({ nodeId, fieldId: field.id }))
-    e.dataTransfer.effectAllowed = 'move'
-    setDragging(true)
-  }
-
-  function handleDragOver(e: React.DragEvent) {
-    if (!e.dataTransfer.types.includes(REORDER_TYPE)) return
-    e.preventDefault()
-    e.stopPropagation()
-    e.dataTransfer.dropEffect = 'move'
-    // Insert above or below depending on which half of the row we're over
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    setInsertAt(e.clientY < rect.top + rect.height / 2 ? 'above' : 'below')
-  }
-
-  function handleDrop(e: React.DragEvent) {
-    const raw = e.dataTransfer.getData(REORDER_TYPE)
-    setInsertAt(null)
-    if (!raw) return
-    e.preventDefault()
-    e.stopPropagation()
-    const src = JSON.parse(raw) as { nodeId: string; fieldId: string }
-    // Reordering only makes sense within the same content type
-    if (src.nodeId !== nodeId || src.fieldId === field.id) return
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const below = e.clientY >= rect.top + rect.height / 2
-    onReorder(nodeId, src.fieldId, below ? index + 1 : index)
   }
 
   // The draft only matters while editing, so it is seeded when editing starts
@@ -239,23 +208,23 @@ function FieldRowInner({
 
   return (
     <div
-      className="nodrag relative flex items-center gap-2 px-2 py-1 group"
-      draggable
+      className="relative flex items-center gap-2 pl-5 pr-2 py-1 group"
+      data-field-row
       onMouseDown={handleMouseDown}
-      onDragStart={handleDragStart}
-      onDragEnd={() => { setDragging(false); setInsertAt(null) }}
-      onDragOver={handleDragOver}
-      onDragLeave={() => setInsertAt(null)}
-      onDrop={handleDrop}
       onClick={handleClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onDoubleClick={(e) => { e.stopPropagation(); beginEdit() }}
       style={{
-        opacity: dragging ? 0.4 : 1,
-        cursor: 'grab',
-        backgroundColor: traceColor ? `${traceColor}14` : undefined,
-        boxShadow: traceColor ? `inset 3px 0 0 ${traceColor}` : undefined,
+        backgroundColor: traceColor ? `${traceColor}14` : lifted ? 'white' : undefined,
+        boxShadow: lifted
+          ? '0 6px 16px rgba(0,0,0,.18)'
+          : traceColor ? `inset 3px 0 0 ${traceColor}` : undefined,
+        transform: offset ? `translateY(${offset}px)` : undefined,
+        // The lifted row follows the pointer exactly; the others slide to open the gap
+        transition: lifted ? undefined : 'transform 120ms ease',
+        zIndex: lifted ? 5 : undefined,
+        borderRadius: lifted ? 4 : undefined,
       }}
       title={
         isLinkable
@@ -265,16 +234,22 @@ function FieldRowInner({
           : undefined
       }
     >
-      {insertAt && (
-        <span
-          className="absolute left-0 right-0 pointer-events-none"
-          style={{
-            [insertAt === 'above' ? 'top' : 'bottom']: -1,
-            height: 2,
-            backgroundColor: '#1773eb',
-          }}
-        />
-      )}
+      {/* The only part of a row that reorders it; the rest of the row moves
+          the card. touch-action keeps a touch drag from scrolling the page. */}
+      <span
+        data-grip
+        className={`nodrag nopan nokey absolute left-0.5 top-0.5 bottom-0.5 w-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 ${hovered || lifted ? 'opacity-100' : 'opacity-0'}`}
+        style={{ cursor: lifted ? 'grabbing' : 'grab', touchAction: 'none' }}
+        title="Drag to reorder"
+        onPointerDown={(e) => grip.down(e, index, field.id)}
+        onPointerMove={grip.move}
+        onPointerUp={(e) => grip.up(e, false)}
+        onPointerCancel={(e) => grip.up(e, true)}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        <GripVertical size={11} />
+      </span>
       <TypeBadge type={field.type} isArray={field.isArray} size="tiny" />
       <span className="text-xs text-gray-700 flex-1 truncate">{field.name}</span>
       {field.localized && (
@@ -291,7 +266,7 @@ function FieldRowInner({
       {hovered && (
         <span className="flex items-center gap-0.5 flex-shrink-0">
           <button
-            className="nodrag text-gray-400 hover:text-blue-500 transition-colors p-0.5"
+            className="nodrag nokey text-gray-400 hover:text-blue-500 transition-colors p-0.5"
             onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); beginEdit() }}
@@ -300,14 +275,14 @@ function FieldRowInner({
             <Pencil size={10} />
           </button>
           <button
-            className="nodrag text-gray-400 hover:text-blue-500 transition-colors p-0.5"
+            className="nodrag nokey text-gray-400 hover:text-blue-500 transition-colors p-0.5"
             onClick={() => onCopy(field)}
             title="Copy field"
           >
             <Copy size={10} />
           </button>
           <button
-            className="nodrag text-gray-400 hover:text-red-500 transition-colors p-0.5"
+            className="nodrag nokey text-gray-400 hover:text-red-500 transition-colors p-0.5"
             onClick={() => onDelete(nodeId, field.id)}
             title="Remove field"
           >
@@ -319,9 +294,8 @@ function FieldRowInner({
       {isLinkable && (
         <span
           data-connect-zone
-          draggable={false}
           onDoubleClick={(e) => e.stopPropagation()}
-          className="flex-shrink-0 flex items-center gap-0.5"
+          className="nodrag nokey flex-shrink-0 flex items-center gap-0.5"
           title="Drag to connect to another content type"
           style={{ cursor: 'crosshair' }}
         >
@@ -395,6 +369,68 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
     if (isFirstRun.current) { isFirstRun.current = false; return }
     updateNodeInternals(id)
   }, [id, fieldOrder, updateNodeInternals])
+
+  // Reordering a field by its grip, on pointer events so it works the same
+  // at any speed, zoom or input. The press is captured by the grip; it
+  // becomes a drag past GRIP_DRAG_THRESHOLD, the other rows slide to show
+  // the slot, and the release commits one reorder (one undo step). Esc or a
+  // cancelled pointer puts everything back.
+  const latestRef = useRef({ count: data.fields.length, onReorder: data.onReorderField })
+  useLayoutEffect(() => { latestRef.current = { count: data.fields.length, onReorder: data.onReorderField } })
+  const gripPressRef = useRef<{ fieldId: string; from: number; x0: number; y0: number; h: number; scale: number; started: boolean } | null>(null)
+  const [reorder, setReorder] = useState<{ from: number; to: number; dy: number; h: number } | null>(null)
+  const grip = useMemo<GripHandlers>(() => {
+    const at = (e: React.PointerEvent) => {
+      const p = gripPressRef.current
+      if (!p) return null
+      const dy = (e.clientY - p.y0) / p.scale
+      const { count } = latestRef.current
+      return { p, to: reorderTarget(p.from, dy, p.h, count), dy: liftedOffset(p.from, dy, p.h, count) }
+    }
+    return {
+      down(e, index, fieldId) {
+        if (e.button !== 0) return
+        e.stopPropagation()
+        e.preventDefault()
+        const row = (e.currentTarget as HTMLElement).closest('[data-field-row]') as HTMLElement | null
+        if (!row) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        // Rows are measured unscaled; the ratio to their screen height is the board's zoom
+        const h = row.offsetHeight
+        gripPressRef.current = { fieldId, from: index, x0: e.clientX, y0: e.clientY, h, scale: row.getBoundingClientRect().height / h || 1, started: false }
+      },
+      move(e) {
+        const p = gripPressRef.current
+        if (!p) return
+        if (!p.started && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < GRIP_DRAG_THRESHOLD) return
+        p.started = true
+        const r = at(e)
+        if (r) setReorder({ from: p.from, to: r.to, dy: r.dy, h: p.h })
+      },
+      up(e, cancelled) {
+        const r = at(e)
+        gripPressRef.current = null
+        setReorder(null)
+        if (!r || !r.p.started || cancelled) return
+        const toIndex = reorderIndex(r.p.from, r.to)
+        if (toIndex !== null) latestRef.current.onReorder(id, r.p.fieldId, toIndex)
+      },
+    }
+  }, [id])
+  const reordering = reorder !== null
+  useEffect(() => {
+    if (!reordering) return
+    // Captured ahead of the board's own Esc, which would also clear traces
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      gripPressRef.current = null
+      setReorder(null)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [reordering])
 
   const [headerHovered, setHeaderHovered] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -737,7 +773,9 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
             index={i}
             onDelete={data.onDeleteField}
             onCopy={data.onCopyField}
-            onReorder={data.onReorderField}
+            grip={grip}
+            lifted={reorder?.from === i}
+            offset={!reorder ? 0 : reorder.from === i ? reorder.dy : rowShift(i, reorder.from, reorder.to, reorder.h)}
             onUpdate={data.onUpdateField}
             onTrace={data.onTraceField}
             traceColor={data.tracedFieldColors?.[field.id]}

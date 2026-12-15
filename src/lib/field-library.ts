@@ -24,10 +24,6 @@ export const FIELD_LIBRARY: LibraryGroup[] = [
 
 export const DRAG_TYPE = 'application/cm-field'
 
-// Distinct from DRAG_TYPE so a reorder drag inside a card is never mistaken
-// for a new field being dragged in from the library.
-export const REORDER_TYPE = 'application/cm-field-reorder'
-
 /**
  * The two board items in the sidebar. They are pulled onto the canvas with
  * pointer events (see ToolItem in FieldLibrary.tsx and pullTool in

@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * End-to-end proof of reordering fields by the grip.
+ *
+ * Post has Title, Author (a reference to Person), Body and Slug. Then:
+ *   a) a slow grip drag, 1px a step, moves a field down by one, and up by one
+ *   b) a fast grip drag moves a field down by one, and up by one
+ *   c) mid-drag the rows open a gap: the next row has slid up a row
+ *   d) Esc mid-drag puts the order back, and the release then does nothing
+ *   e) a drag that ends on the field's own slot changes nothing and records
+ *      no undo step: undo after it reverts the reorder before it
+ *   f) a press-drag on a row's body moves the card and leaves the order alone
+ *   g) a reordered reference field's arrow leaves from the field's new row
+ *   h) at zoom 0.5 a one-row grip drag still moves the field by one
+ *   i) on a touchscreen a touch drag on the grip moves the field by one
+ *
+ * Usage, against a PRODUCTION build (dev mode double-runs effects):
+ *   npm run build && PORT=3124 npm run start &
+ *   node scripts/e2e/field-grip.mjs http://localhost:3124
+ *
+ * Needs Google Chrome; logs in with APP_PASSWORD when the server asks (see
+ * lib.mjs). Exits non-zero on any failure.
+ */
+import { launch, openApp } from './lib.mjs'
+
+const base = process.argv[2] ?? 'http://localhost:3123'
+const CANVAS = '[data-tour="canvas"]'
+const fails = []
+const check = (name, cond, extra) => {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && extra !== undefined ? `  [${JSON.stringify(extra)}]` : ''}`)
+  if (!cond) fails.push(name)
+}
+const ORIGINAL = ['Title', 'Author', 'Body', 'Slug']
+
+async function seed(page) {
+  await page.evaluate(() => {
+    const f = (id, name, type = 'text') => ({ id, name, type, required: false, isArray: false })
+    localStorage.clear()
+    localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id: 'grip', name: 'Grip', updatedAt: 1 }]))
+    localStorage.setItem('cm-workshop-project-grip', JSON.stringify({ nodes: [
+      { id: 'post', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Post', fields: [f('title', 'Title'), f('author', 'Author', 'reference'), f('body', 'Body'), f('slug', 'Slug')] } },
+      { id: 'person', type: 'contentType', position: { x: 500, y: 0 }, data: { label: 'Person', fields: [f('name', 'Name')] } },
+    ], edges: [{ id: 'e1', source: 'post', target: 'person', sourceHandle: 'field-author', style: { stroke: '#0891B2', strokeWidth: 2 } }] }))
+    localStorage.setItem('cm-workshop-current', 'grip')
+    localStorage.setItem('cm-workshop-tour-seen', '1')
+    localStorage.setItem('cm-workshop-nav-hint-seen', '1')
+  })
+  await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
+}
+
+const POST = '.react-flow__node[data-id="post"]'
+const order = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-field-row]`)].map((r) => r.querySelector('span.flex-1')?.textContent), POST)
+const rowHeight = async (page) => (await page.locator(`${POST} [data-field-row]`).first().boundingBox()).height
+/** Screen centre of the grip on the row showing `name`, after hovering the row so it shows. */
+async function gripOf(page, name) {
+  const row = page.locator(`${POST} [data-field-row]`, { hasText: name }).first()
+  const rb = await row.boundingBox()
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2); await page.waitForTimeout(100)
+  const g = await row.locator('[data-grip]').boundingBox()
+  return { x: g.x + g.width / 2, y: g.y + g.height / 2 }
+}
+/** Drags a field's grip by `rows` rows: 1px a step when slow, a few big steps when fast. */
+async function gripDrag(page, name, rows, { slow = false } = {}) {
+  const g = await gripOf(page, name)
+  const dy = rows * (await rowHeight(page))
+  await page.mouse.move(g.x, g.y); await page.mouse.down()
+  if (slow) for (let i = 1; i <= Math.abs(dy); i++) await page.mouse.move(g.x, g.y + Math.sign(dy) * i)
+  else await page.mouse.move(g.x, g.y + dy, { steps: 3 })
+  await page.mouse.up(); await page.waitForTimeout(300)
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+const browser = await launch()
+const { page } = await openApp(browser, base)
+page.on('pageerror', (e) => console.log('   pageerror', String(e.message ?? e).slice(0, 120)))
+await seed(page)
+check('seed: Post shows its four fields in order', same(await order(page), ORIGINAL), await order(page))
+
+// a)
+await gripDrag(page, 'Author', 1, { slow: true })
+check('a) a slow grip drag moves Author down by one', same(await order(page), ['Title', 'Body', 'Author', 'Slug']), await order(page))
+await gripDrag(page, 'Author', -1, { slow: true })
+check('a) ...and a slow one moves it back up by one', same(await order(page), ORIGINAL), await order(page))
+
+// b)
+await gripDrag(page, 'Body', 1)
+check('b) a fast grip drag moves Body down by one', same(await order(page), ['Title', 'Author', 'Slug', 'Body']), await order(page))
+await gripDrag(page, 'Body', -1)
+check('b) ...and a fast one moves it back up by one', same(await order(page), ORIGINAL), await order(page))
+
+// c, d)
+{
+  const g = await gripOf(page, 'Title')
+  const h = await rowHeight(page)
+  await page.mouse.move(g.x, g.y); await page.mouse.down()
+  await page.mouse.move(g.x, g.y + h, { steps: 4 }); await page.waitForTimeout(250)
+  const authorShift = await page.evaluate((sel) => {
+    const row = [...document.querySelectorAll(`${sel} [data-field-row]`)].find((r) => r.textContent.includes('Author'))
+    return row ? new DOMMatrix(getComputedStyle(row).transform).m42 : null
+  }, POST)
+  check('c) mid-drag the next row has slid up a row to open the gap', authorShift !== null && authorShift < -h * 0.5, { authorShift, h })
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150)
+  await page.mouse.up(); await page.waitForTimeout(300)
+  check('d) Esc mid-drag keeps the order, and the release does nothing', same(await order(page), ORIGINAL), await order(page))
+}
+
+// e)
+await gripDrag(page, 'Slug', -1)
+const afterReal = await order(page)
+const g0 = await gripOf(page, 'Slug')
+await page.mouse.move(g0.x, g0.y); await page.mouse.down()
+await page.mouse.move(g0.x, g0.y + 8, { steps: 4 }); await page.mouse.move(g0.x, g0.y + 2, { steps: 2 }); await page.mouse.up(); await page.waitForTimeout(300)
+check('e) a drag that ends on its own slot changes nothing', same(await order(page), afterReal) && same(afterReal, ['Title', 'Author', 'Slug', 'Body']), { afterReal, now: await order(page) })
+await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(400)
+check('e) ...and records no undo step: undo reverts the reorder before it', same(await order(page), ORIGINAL), await order(page))
+
+// f)
+{
+  const before = await page.locator(POST).boundingBox()
+  const body = await page.locator(`${POST} [data-field-row]`, { hasText: 'Body' }).locator('span.flex-1').boundingBox()
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2); await page.mouse.down()
+  await page.mouse.move(body.x + body.width / 2 + 90, body.y + body.height / 2 + 70, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+  const after = await page.locator(POST).boundingBox()
+  check('f) a press-drag on a row body moves the card', after.x - before.x > 40 && after.y - before.y > 30, { before, after })
+  check('f) ...and leaves the field order alone', same(await order(page), ORIGINAL), await order(page))
+}
+
+// g)
+await gripDrag(page, 'Author', 2)
+check('g) Author moved to the bottom', same(await order(page), ['Title', 'Body', 'Slug', 'Author']), await order(page))
+await page.waitForTimeout(300)
+const arrow = await page.evaluate(() => {
+  const path = document.querySelector('.react-flow__edge path.react-flow__edge-path')
+  const handle = document.querySelector('.react-flow__node[data-id="post"] [data-handleid="field-author"]')
+  if (!path || !handle) return null
+  const p = path.getPointAtLength(0).matrixTransform(path.getScreenCTM())
+  const r = handle.getBoundingClientRect()
+  return { start: p.y, handle: r.top + r.height / 2 }
+})
+check('g) the arrow leaves from the field\'s new row', arrow && Math.abs(arrow.start - arrow.handle) < 8, arrow)
+
+// h)
+const zoom = () => page.evaluate(() => Number(document.querySelector('.react-flow__viewport').style.transform.match(/scale\(([\d.]+)\)/)[1]))
+for (let i = 0; i < 12 && (await zoom()) > 0.55; i++) { await page.keyboard.press('ControlOrMeta+-'); await page.waitForTimeout(250) }
+const z = await zoom()
+await gripDrag(page, 'Title', 1)
+check(`h) at zoom ${z.toFixed(2)} a one-row grip drag moves Title down by one`, z <= 0.6 && same(await order(page), ['Body', 'Title', 'Slug', 'Author']), { z, order: await order(page) })
+
+// i)
+const { context: touchCtx, page: tp } = await openApp(browser, base, { hasTouch: true })
+await seed(tp)
+check('i) the touch context reports a touchscreen', await tp.evaluate(() => navigator.maxTouchPoints > 0))
+{
+  const g = await gripOf(tp, 'Title')
+  const h = await rowHeight(tp)
+  const cdp = await touchCtx.newCDPSession(tp)
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: g.x, y }] })
+  await touch('touchStart', g.y)
+  for (let i = 1; i <= 6; i++) { await touch('touchMove', g.y + (h * i) / 6); await tp.waitForTimeout(16) }
+  await touch('touchEnd'); await tp.waitForTimeout(300)
+  check('i) a touch drag on the grip moves Title down by one', same(await order(tp), ['Author', 'Title', 'Body', 'Slug']), await order(tp))
+}
+
+await browser.close()
+console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')
+process.exit(fails.length ? 1 : 0)
