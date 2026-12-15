@@ -6,8 +6,8 @@
  * (waitForTimeout) around the app's 400ms save debounce and React Flow's
  * layout rather than polling for state.
  *
- * With E2E_ARTIFACTS set to a directory, every context records a video there
- * and every open page is screenshotted when the browser closes.
+ * With E2E_ARTIFACTS set to a directory, every open page is screenshotted
+ * there when the browser closes.
  */
 import { chromium } from 'playwright-core'
 import fs from 'node:fs'
@@ -55,9 +55,7 @@ export async function launch() {
  * for scripts that drive the touch path.
  */
 export async function openApp(browser, base, { acceptDownloads = false, hasTouch = false } = {}) {
-  const viewport = { width: 1920, height: 1080 }
-  const recordVideo = ARTIFACTS ? { dir: ARTIFACTS, size: viewport } : undefined
-  const context = await browser.newContext({ viewport, acceptDownloads, hasTouch, recordVideo })
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, acceptDownloads, hasTouch })
   const page = await context.newPage()
   await page.goto(`${base}/login`)
   if (page.url().includes('/login')) {
