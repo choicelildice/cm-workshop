@@ -39,7 +39,9 @@ async function seed(page) {
     localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id: 'grip', name: 'Grip', updatedAt: 1 }]))
     localStorage.setItem('cm-workshop-project-grip', JSON.stringify({ nodes: [
       { id: 'post', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Post', fields: [f('title', 'Title'), f('author', 'Author', 'reference'), f('body', 'Body'), f('slug', 'Slug')] } },
-      { id: 'person', type: 'contentType', position: { x: 500, y: 0 }, data: { label: 'Person', fields: [f('name', 'Name')] } },
+      // Person sits left of Post: the field library floats over the board's
+      // top-left corner, where it would cover the grips on Post's left edge
+      { id: 'person', type: 'contentType', position: { x: -500, y: 0 }, data: { label: 'Person', fields: [f('name', 'Name')] } },
     ], edges: [{ id: 'e1', source: 'post', target: 'person', sourceHandle: 'field-author', style: { stroke: '#0891B2', strokeWidth: 2 } }] }))
     localStorage.setItem('cm-workshop-current', 'grip')
     localStorage.setItem('cm-workshop-tour-seen', '1')
@@ -75,18 +77,26 @@ const { page } = await openApp(browser, base)
 page.on('pageerror', (e) => console.log('   pageerror', String(e.message ?? e).slice(0, 120)))
 await seed(page)
 check('seed: Post shows its four fields in order', same(await order(page), ORIGINAL), await order(page))
+/** True when the grip on the row showing `name` is the topmost element under its centre. */
+const gripReachable = async (p, name) => {
+  const g = await gripOf(p, name)
+  return p.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-grip]'), g)
+}
+check('seed: every grip on Post is clear of the field library', (await Promise.all(ORIGINAL.map((n) => gripReachable(page, n)))).every(Boolean))
 
 // a)
 await gripDrag(page, 'Author', 1, { slow: true })
-check('a) a slow grip drag moves Author down by one', same(await order(page), ['Title', 'Body', 'Author', 'Slug']), await order(page))
+const slowDown = same(await order(page), ['Title', 'Body', 'Author', 'Slug'])
+check('a) a slow grip drag moves Author down by one', slowDown, await order(page))
 await gripDrag(page, 'Author', -1, { slow: true })
-check('a) ...and a slow one moves it back up by one', same(await order(page), ORIGINAL), await order(page))
+check('a) ...and a slow one moves it back up by one', slowDown && same(await order(page), ORIGINAL), await order(page))
 
 // b)
 await gripDrag(page, 'Body', 1)
-check('b) a fast grip drag moves Body down by one', same(await order(page), ['Title', 'Author', 'Slug', 'Body']), await order(page))
+const fastDown = same(await order(page), ['Title', 'Author', 'Slug', 'Body'])
+check('b) a fast grip drag moves Body down by one', fastDown, await order(page))
 await gripDrag(page, 'Body', -1)
-check('b) ...and a fast one moves it back up by one', same(await order(page), ORIGINAL), await order(page))
+check('b) ...and a fast one moves it back up by one', fastDown && same(await order(page), ORIGINAL), await order(page))
 
 // c, d)
 {
@@ -101,7 +111,8 @@ check('b) ...and a fast one moves it back up by one', same(await order(page), OR
   check('c) mid-drag the next row has slid up a row to open the gap', authorShift !== null && authorShift < -h * 0.5, { authorShift, h })
   await page.keyboard.press('Escape'); await page.waitForTimeout(150)
   await page.mouse.up(); await page.waitForTimeout(300)
-  check('d) Esc mid-drag keeps the order, and the release does nothing', same(await order(page), ORIGINAL), await order(page))
+  // Only meaningful if the drag was live when Esc was pressed, which c) shows
+  check('d) Esc mid-drag keeps the order, and the release does nothing', authorShift < -h * 0.5 && same(await order(page), ORIGINAL), await order(page))
 }
 
 // e)
@@ -150,6 +161,7 @@ check(`h) at zoom ${z.toFixed(2)} a one-row grip drag moves Title down by one`, 
 const { context: touchCtx, page: tp } = await openApp(browser, base, { hasTouch: true })
 await seed(tp)
 check('i) the touch context reports a touchscreen', await tp.evaluate(() => navigator.maxTouchPoints > 0))
+check('i) the grip is clear of the field library', await gripReachable(tp, 'Title'))
 {
   const g = await gripOf(tp, 'Title')
   const h = await rowHeight(tp)
