@@ -9,22 +9,26 @@ interface Props {
   onClear: () => void
 }
 
-/**
- * Three or more content types side by side: one row per field, one column
- * per type, the field's type badge where the type has it. Rows are banded by
- * how many types share them, and a type whose every field appears in another
- * is called out, since that is the type a model review usually asks about.
- */
 /** The row's tooltip: the name, then every difference spelled out per type. */
 function rowTitle(row: FieldGroup): string {
   return row.differs ? `${row.name}: ${differsTitle(row.differences)}` : row.name
 }
 
+/**
+ * Two or more content types side by side: one row per field, one column per
+ * type, the field's type badge where the type has it. Rows are banded by how
+ * many types share them, and a type whose every field appears in another is
+ * called out, since that is the type a model review usually asks about.
+ */
 export default function CompareMatrix({ result, onClear }: Props) {
   const { columns, inAll, inSome, inOne, subsets, identical } = result
   const labelOf = (id: string) => columns.find((c) => c.id === id)?.label ?? id
+  // With two columns there is no "some": a field is in both or in one
+  const two = columns.length === 2
+  const differing = inAll.filter((row) => row.differs).length
+  const onlyIn = (id: string) => inOne.filter((row) => id in row.members).length
   const bands: { title: string; rows: FieldGroup[] }[] = [
-    { title: `In all ${columns.length}`, rows: inAll },
+    { title: two ? 'In both' : `In all ${columns.length}`, rows: inAll },
     { title: 'In some', rows: inSome },
     { title: 'In one only', rows: inOne },
   ]
@@ -42,9 +46,11 @@ export default function CompareMatrix({ result, onClear }: Props) {
         </button>
       </div>
 
-      {/* The conclusion first, as in the pair view */}
-      <p className="text-[11px] text-gray-600 mb-2">
-        {inAll.length} field{inAll.length === 1 ? '' : 's'} in all of them, {inSome.length} in some, {inOne.length} in one only.
+      {/* The conclusion first, then the table */}
+      <p className="text-[11px] text-gray-600 mb-2" data-testid="compare-summary">
+        {two
+          ? `${inAll.length} field${inAll.length === 1 ? '' : 's'} in both${differing ? ` (${differing} differing)` : ''}, ${onlyIn(columns[0].id)} only in ${columns[0].label}, ${onlyIn(columns[1].id)} only in ${columns[1].label}.`
+          : `${inAll.length} field${inAll.length === 1 ? '' : 's'} in all of them, ${inSome.length} in some, ${inOne.length} in one only.`}
         {identical.map((ids) => (
           <span key={ids.join('|')} className="block mt-0.5 text-amber-700" data-testid="compare-identical">
             {ids.map(labelOf).join(', ').replace(/, ([^,]*)$/, ' and $1')} have the same fields.

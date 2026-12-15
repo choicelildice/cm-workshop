@@ -1,25 +1,25 @@
 #!/usr/bin/env node
 /**
- * End-to-end proof of comparing three or more content types as a matrix.
+ * End-to-end proof of comparing content types as a matrix, two or more.
  *
  * Hero, Landing Page and Advertisement are seeded so that Internal Name and
  * Title are in all three, Description and Content in two, four fields in one
  * only, and everything in Advertisement is also in Hero. Then:
  *   a) box-selecting the three offers Compare in the toolbar
- *   b) Compare opens the matrix, not the pair view: three column headers,
+ *   b) Compare opens the matrix: three column headers,
  *      the in-all / in-some / in-one bands with the right rows, the right
  *      number of filled cells, and the subset callout
  *   c) Escape closes it; a click on empty canvas closes it too
- *   d) selecting exactly two and pressing Compare still opens the pair view,
- *      which words a required-only difference exactly as the matrix does
+ *   d) two selected types open the same matrix: two columns, "In both" and
+ *      "In one only" bands, a headline counting each side, the same
+ *      required-only wording; Cmd-click on two headers compares nothing
  *   e) a fuzzy match is marked ≈ with a tooltip, a type disagreement says
  *      what differs inline and spells it out per type in the tooltip; types
  *      with the same fields are named together once
  *   f) a compared card stays editable: double-clicking one of its fields
  *      opens the editor even though the cards were box-selected
- *   g) deleting a compared card hides the matrix (too few live columns), and
- *      undoing the delete brings the card and the matrix back: the comparison
- *      is restored with the state it described
+ *   g) deleting one of three compared cards leaves the other two compared,
+ *      and undoing the delete brings back the third column
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -100,7 +100,6 @@ check('a) three content types selected offer Compare', (await compareBtn.count()
 // b)
 await compareBtn.click(); await page.waitForTimeout(400)
 check('b) the matrix opens', (await page.locator(MATRIX).count()) === 1)
-check('b) ...and not the pair view', (await page.locator('text=/\\bvs\\b/').count()) === 0)
 const headers = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 4).map((d) => d.textContent))
 check('b) three column headers in selection order', JSON.stringify(headers) === JSON.stringify(['Hero', 'Landing Page', 'Advertisement']), headers)
 check('b) in-all band: Internal Name, Title', JSON.stringify(await bandRows('In all 3')) === JSON.stringify(['Internal Name', 'Title']), await bandRows('In all 3'))
@@ -122,10 +121,22 @@ check('c) a click on empty canvas closes it too', (await page.locator(MATRIX).co
 
 // d)
 await selectRow(['hero', 'landing']); await compareBtn.click(); await page.waitForTimeout(400)
-check('d) two types still open the pair view', (await page.locator('text=/\\bvs\\b/').count()) >= 1 && (await page.locator(MATRIX).count()) === 0)
-const pairDiffers = await page.locator('[data-testid="compare-differs"]').allTextContents()
-check('d) the pair view words the required difference the same way', pairDiffers.length === 1 && pairDiffers[0] === 'differs: required in Hero only', pairDiffers)
-await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+const headers2 = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 3).map((d) => d.textContent))
+check('d) two types open the matrix with two columns', (await page.locator(MATRIX).count()) === 1 && JSON.stringify(headers2) === JSON.stringify(['Hero', 'Landing Page']), headers2)
+check('d) in-both band: Internal Name, Title', JSON.stringify(await bandRows('In both')) === JSON.stringify(['Internal Name', 'Title']), await bandRows('In both'))
+check('d) in-one band: the six fields only one side has', JSON.stringify((await bandRows('In one only')).slice().sort()) === JSON.stringify(['CTA', 'Content', 'Description', 'Hero Banner', 'Hero Image', 'Slug']), await bandRows('In one only'))
+check('d) there is no in-some band for two', (await bandRows('In some')).length === 0)
+const summary2 = await page.locator('[data-testid="compare-summary"]').textContent()
+check('d) the headline counts each side', /^2 fields in both \(1 differing\), 4 only in Hero, 2 only in Landing Page\./.test(summary2 ?? ''), summary2)
+const differs2 = await page.locator('[data-testid="compare-differs"]').allTextContents()
+check('d) the required difference is worded as for three', differs2.length === 1 && differs2[0] === 'differs: required in Hero only', differs2)
+await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
+for (const id of ['hero', 'landing']) {
+  const h = await box(`${node(id)} div.rounded-t-lg`)
+  await page.keyboard.down('ControlOrMeta'); await page.mouse.click(h.x + h.width / 2, h.y + h.height / 2); await page.keyboard.up('ControlOrMeta'); await page.waitForTimeout(250)
+}
+check('d) Cmd-click on two headers compares nothing', (await page.locator(MATRIX).count()) === 0)
+await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
 
 // e)
 await selectRow(['authors', 'bylines', 'credits']); await compareBtn.click(); await page.waitForTimeout(400)
@@ -155,9 +166,10 @@ await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.wai
 await page.locator(`${node('advert')} [title="Delete content type"]`).click({ force: true }); await page.waitForTimeout(300)
 const confirm = page.locator('button:has-text("Delete")').last()
 if (await confirm.count()) { await confirm.click(); await page.waitForTimeout(300) }
-check('g) deleting a compared card hides the matrix', (await page.locator(MATRIX).count()) === 0 && (await page.locator(node('advert')).count()) === 0)
+const columnCount = () => page.evaluate(() => { const grid = document.querySelector('[data-testid="compare-matrix"] .grid'); return grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length - 1 : 0 })
+check('g) deleting one of three compared cards leaves the other two compared', (await page.locator(node('advert')).count()) === 0 && (await columnCount()) === 2, await columnCount())
 await page.keyboard.press('Meta+z'); await page.waitForTimeout(500)
-check('g) undo brings the card back and the matrix with it', (await page.locator(node('advert')).count()) === 1 && (await page.locator(MATRIX).count()) === 1)
+check('g) undo brings the card back as the third column', (await page.locator(node('advert')).count()) === 1 && (await columnCount()) === 3, await columnCount())
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

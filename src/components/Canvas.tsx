@@ -33,15 +33,13 @@ import { saveImage, loadImage, deleteImages, listImageIds } from '@/lib/image-st
 import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
-import { compareContentTypes } from '@/lib/compare-types'
-import { compareManyOrRefuse, describeDifferences, differsInline, differsTitle, type TypeColumn } from '@/lib/compare-many'
+import { compareManyOrRefuse, type TypeColumn } from '@/lib/compare-many'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
 import { nodesInBox } from '@/lib/box-select'
 import SewDialog, { type SewPiece } from '@/components/SewDialog'
 import { flattenSewnRecord } from '@/lib/sew'
-import { FIELD_TYPES } from '@/lib/field-types'
 import { type ToolDragKind } from '@/lib/field-library'
 import { DEFAULT_STICKY_COLOR } from '@/lib/sticky-colors'
 import { loadProjectData, saveProjectData, allImageNodeIds, type ProjectData } from '@/lib/projects'
@@ -312,15 +310,12 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const [tracedFields, setTracedFields] = useState<{ nodeId: string; fieldId: string }[]>([])
 
   /**
-   * Content types selected for structural comparison: zero, one (waiting for
-   * a second pick), or two (the pair the comparison panel is showing).
-   * A single array rather than two pieces of state, so there is exactly one
-   * place that decides what a click does next. Declared before
-   * handleTraceField below, since that handler clears this on use.
+   * Content types being compared, as the columns of the comparison matrix:
+   * empty, or two or more from the selection toolbar's Compare. Declared
+   * before handleTraceField below, since that handler clears this on use.
    */
   const [compareIds, setCompareIds] = useState<string[]>([])
   const clearCompare = useCallback(() => setCompareIds([]), [])
-  const comparePair = compareIds.length === 2 ? (compareIds as [string, string]) : null
 
   /**
    * The content type whose INCOMING references are being traced — the
@@ -352,26 +347,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     })
   }, [])
 
-  const handleCompareType = useCallback((nodeId: string) => {
-    // See handleTraceField above re: shared panel slot.
-    setTracedFields([])
-    setIncomingTraceId(null)
-    setCompareIds((prev) => {
-      // A pair or a matrix was showing: any Cmd-click starts a fresh single
-      // selection, rather than trying to extend a finished comparison
-      if (prev.length >= 2) return [nodeId]
-      // Nothing selected yet: this is the first pick
-      if (prev.length === 0) return [nodeId]
-      // One already selected: clicking it again cancels; a different card
-      // completes the pair
-      return prev[0] === nodeId ? [] : [prev[0], nodeId]
-    })
-  }, [])
-
-  /**
-   * All cards known at once, from the selection toolbar. Two give the pair
-   * view; three or more give the matrix (see CompareMatrix).
-   */
+  /** From the selection toolbar's Compare (see CompareMatrix). */
   const compareTypes = useCallback((typeIds: string[]) => {
     if (typeIds.length < 2) return
     setTracedFields([])
@@ -383,8 +359,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     // See handleTraceField above re: shared panel slot.
     setTracedFields([])
     setCompareIds([])
-    // Clicking the same card again turns it off, same toggle feel as the
-    // other trace/compare gestures.
+    // Clicking the same card again turns it off, as with a field trace.
     setIncomingTraceId((prev) => (prev === nodeId ? null : nodeId))
   }, [])
 
@@ -870,10 +845,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       onSetTypeEmoji: handleSetTypeEmoji,
       onDeleteType: handleDeleteType,
       onDuplicateType: handleDuplicateType,
-      onCompareType: handleCompareType,
       onTraceIncoming: handleTraceIncoming,
     }),
-    [clipboard, kinds, handleAddField, handleDeleteField, handleCopyField, handlePasteField, handleDropField, handleReorderField, handleUpdateField, handleTraceField, handleRenameType, handleSetTypeKind, handleSetTypeEmoji, handleDeleteType, handleDuplicateType, handleCompareType, handleTraceIncoming]
+    [clipboard, kinds, handleAddField, handleDeleteField, handleCopyField, handlePasteField, handleDropField, handleReorderField, handleUpdateField, handleTraceField, handleRenameType, handleSetTypeKind, handleSetTypeEmoji, handleDeleteType, handleDuplicateType, handleTraceIncoming]
   )
   // Latest-value refs are written in a layout effect rather than during render
   // (the React Compiler rules forbid the latter); a layout effect still runs
@@ -1577,11 +1551,11 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           const {
             onAddField, onDeleteField, onCopyField, onPasteField, onDropField,
             onReorderField, onUpdateField, onTraceField, onRenameType, onSetTypeKind,
-            onSetTypeEmoji, onDeleteType, onDuplicateType, onCompareType, onTraceIncoming,
+            onSetTypeEmoji, onDeleteType, onDuplicateType, onTraceIncoming,
             hasClipboard, kinds: _kinds,
             // Transient UI state: never persisted. It only ever exists on the
             // render-time copy, but strip it so a future change can't leak it.
-            tracedFieldColors: _tc, traceTargetColor: _ttc, isCompareSelected: _ics,
+            tracedFieldColors: _tc, traceTargetColor: _ttc,
             isJumpTarget: _ijt, isIncomingTraceSubject: _iits, incomingTraceSourceColor: _itsc, ...rest
           } = n.data as unknown as ContentTypeNodeData
           return { ...n, data: rest }
@@ -2265,13 +2239,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     const tint = nodeTint?.get(n.id)
     const isIncomingSubject = n.id === incomingTraceId
     const isIncomingSource = incomingSourceIds?.has(n.id) ?? false
-    // A card is "selected" only while waiting for a second pick; once the pair
-    // completes, the panel itself is the indicator and the outline would just
-    // be stale on two cards that may no longer be adjacent after a re-arrange.
-    const compareSelected = compareIds.length === 1 && compareIds[0] === n.id
     const jumpTarget = jumpTargetId === n.id
     if (
-      !dimmed && owned.length === 0 && !tint && !compareSelected && !jumpTarget &&
+      !dimmed && owned.length === 0 && !tint && !jumpTarget &&
       !isIncomingSubject && !isIncomingSource
     ) return n
 
@@ -2285,7 +2255,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         ...n.data,
         ...(owned.length ? { tracedFieldColors: traced } : {}),
         ...(tint ? { traceTargetColor: tint } : {}),
-        ...(compareSelected ? { isCompareSelected: true } : {}),
         ...(jumpTarget ? { isJumpTarget: true } : {}),
         ...(isIncomingSubject ? { isIncomingTraceSubject: true } : {}),
         ...(isIncomingSource ? { incomingTraceSourceColor: TRACE_COLORS[0].line } : {}),
@@ -2293,18 +2262,12 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }
   })
 
-  /**
-   * Structural comparison for the currently selected pair, plus the labels
-   * needed to render it. Recomputed from live node data rather than cached, so
-   * an edit to either card while the panel is open (renaming a field, say)
-   * shows up immediately.
-   */
-  // Three or more: the matrix. Derived from live node data like the pair
-  // view, so an edit to a card while the panel is open shows at once, but
-  // only recomputed when the compared columns' content changes: `nodes`
-  // changes on every drag frame, and the grouping is not free. The columns
-  // travel as a JSON string so the memo's key is also its input.
-  const compareColumnsJson = compareIds.length >= 3
+  // The matrix, derived from live node data so an edit to a card while the
+  // panel is open shows at once, but only recomputed when the compared
+  // columns' content changes: `nodes` changes on every drag frame, and the
+  // grouping is not free. The columns travel as a JSON string so the memo's
+  // key is also its input.
+  const compareColumnsJson = compareIds.length >= 2
     ? JSON.stringify(
         compareIds.flatMap((id) => {
           const node = nodes.find((n) => n.id === id)
@@ -2317,22 +2280,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const compareMany = useMemo(() => {
     if (!compareColumnsJson) return null
     const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
-    return columns.length >= 3 ? compareManyOrRefuse(columns) : null
+    return columns.length >= 2 ? compareManyOrRefuse(columns) : null
   }, [compareColumnsJson])
-
-  const compareResult = (() => {
-    if (!comparePair) return null
-    const nodeA = nodes.find((n) => n.id === comparePair[0])
-    const nodeB = nodes.find((n) => n.id === comparePair[1])
-    if (!nodeA || !nodeB) return null
-    const dataA = nodeA.data as unknown as ContentTypeNodeData
-    const dataB = nodeB.data as unknown as ContentTypeNodeData
-    return {
-      labelA: dataA.label,
-      labelB: dataB.label,
-      ...compareContentTypes(dataA.fields, dataB.fields),
-    }
-  })()
 
   return (
     <div
@@ -2612,14 +2561,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         </div>
       )}
 
-      {compareIds.length === 1 && !comparePair && (
-        <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-gray-600">
-          &#8984;-click another content type to compare &middot; Esc to cancel
-        </div>
-      )}
-
-      {/* Structural comparison: which fields two content types share, where
-          they differ, and which are unique to each. Aimed at the "do we
+      {/* Structural comparison: which fields content types share, where
+          they differ, and which are unique to one. Aimed at the "do we
           really need both of these?" question from a model review. */}
       {compareMany && 'tooLarge' in compareMany && (
         <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-gray-600 flex items-center gap-3" data-testid="compare-too-large">
@@ -2628,102 +2571,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         </div>
       )}
       {compareMany && !('tooLarge' in compareMany) && <CompareMatrix result={compareMany} onClear={clearCompare} />}
-
-      {compareResult && (
-        <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl p-3 w-96 max-h-[70vh] overflow-y-auto">
-          <div className="flex items-center justify-between gap-3 mb-1">
-            <p className="text-[11px] font-bold text-gray-900 truncate">
-              {compareResult.labelA} <span className="text-gray-400 font-normal">vs</span> {compareResult.labelB}
-            </p>
-            <button
-              className="text-[11px] text-gray-400 hover:text-gray-700 transition-colors flex-shrink-0"
-              onClick={clearCompare}
-            >
-              Clear
-            </button>
-          </div>
-
-          {/* The conclusion, stated up front rather than left for the table to imply. */}
-          <p className="text-[11px] text-gray-600 mb-3">
-            {compareResult.summary.shared} field{compareResult.summary.shared === 1 ? '' : 's'} shared
-            {compareResult.summary.differs > 0 && (
-              <> ({compareResult.summary.differs} differing)</>
-            )}
-            {(compareResult.summary.onlyA > 0 || compareResult.summary.onlyB > 0) && (
-              <>
-                , {compareResult.summary.onlyA} only in {compareResult.labelA}, {compareResult.summary.onlyB} only in {compareResult.labelB}
-              </>
-            )}
-            .
-          </p>
-
-          <div className="space-y-0.5">
-            {compareResult.pairs.map((pair, i) => {
-              const field = pair.a ?? pair.b
-              if (!field) return null
-              const meta = FIELD_TYPES[field.type]
-              const both = pair.a && pair.b
-              return (
-                <div
-                  key={i}
-                  className="grid items-center gap-1.5 text-[11px] py-0.5"
-                  style={{ gridTemplateColumns: '1fr 20px 1fr auto' }}
-                >
-                  {/* A's cell: name + type, or blank if unique to B */}
-                  <div className={`truncate ${pair.a ? 'text-gray-700' : 'text-gray-300 italic'}`}>
-                    {pair.a ? pair.a.name : '—'}
-                  </div>
-
-                  {/* Middle: a coloured swatch for the field's type, plus a
-                      fuzzy-match hint when the names didn't match exactly */}
-                  <div className="flex items-center justify-center" title={meta.label}>
-                    <span
-                      className="rounded"
-                      style={{ width: 8, height: 8, backgroundColor: meta.color }}
-                    />
-                  </div>
-
-                  <div className={`truncate ${pair.b ? 'text-gray-700' : 'text-gray-300 italic'}`}>
-                    {pair.b ? pair.b.name : '—'}
-                  </div>
-
-                  <div className="flex-shrink-0 flex items-center gap-1 justify-end">
-                    {pair.match === 'fuzzy' && (
-                      <span
-                        className="text-[9px] text-amber-600 bg-amber-50 rounded px-1"
-                        title="Names are close but not identical"
-                      >
-                        ~
-                      </span>
-                    )}
-                    {both && pair.differs && (() => {
-                      // Same wording as the matrix, so two types and three give one verdict
-                      const differences = describeDifferences([
-                        { type: compareResult.labelA, field: pair.a! },
-                        { type: compareResult.labelB, field: pair.b! },
-                      ])
-                      return (
-                        <span
-                          className="text-[9px] text-red-500 bg-red-50 rounded px-1 whitespace-nowrap"
-                          title={differsTitle(differences)}
-                          data-testid="compare-differs"
-                        >
-                          differs: {differsInline(differences)}
-                        </span>
-                      )
-                    })()}
-                    {!both && (
-                      <span className="text-[9px] text-gray-400">
-                        {pair.a ? compareResult.labelA : compareResult.labelB}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
 
       {addFieldTarget && (
         <AddFieldModal

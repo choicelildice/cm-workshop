@@ -352,7 +352,7 @@ const FieldRow = memo(FieldRowInner)
 
 /**
  * The card's border and ring for whichever state wins, in priority order: the
- * jump highlight, a pending compare or the incoming-trace subject, a field
+ * jump highlight, the incoming-trace subject, a field
  * being dropped on it, a trace target (either direction), plain selection.
  */
 function cardOutline(
@@ -361,14 +361,14 @@ function cardOutline(
   selected: boolean | undefined
 ): { borderColor: string; boxShadow?: string } {
   if (data.isJumpTarget) return { borderColor: '#CC4500', boxShadow: '0 0 0 3px #CC450055' }
-  if (data.isCompareSelected || data.isIncomingTraceSubject) {
+  if (data.isIncomingTraceSubject) {
     return { borderColor: '#1773eb', boxShadow: '0 0 0 2px #1773eb, 0 0 0 4px #1773eb33' }
   }
   if (dropTarget) return { borderColor: '#1773eb', boxShadow: '0 0 0 2px #1773eb55' }
   const trace = data.traceTargetColor ?? data.incomingTraceSourceColor
   if (trace) return { borderColor: trace, boxShadow: `0 0 0 3px ${trace}40` }
-  // Lighter than compare's solid ring: this is what a drag or Backspace will
-  // act on, not a mode.
+  // Lighter than the trace subject's solid ring: this is what a drag or
+  // Backspace will act on, not a mode.
   if (selected) return { borderColor: '#1773eb', boxShadow: '0 0 0 2px #1773eb80' }
   return { borderColor: '#e5e7eb' }
 }
@@ -502,28 +502,20 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
         onMouseLeave={() => setHeaderHovered(false)}
         onDoubleClick={beginRename}
         onClick={(e) => {
-          // Shift-click adds this card to (or removes it from) the selection;
-          // React Flow handles that on the node wrapper, so it must not also
-          // start a trace here. Cmd/Ctrl-click compares this card against
-          // another. A plain click traces what references it — but
+          // A modifier click is a selection gesture, which React Flow handles
+          // on the node wrapper, so it must not also start a trace here. A
+          // plain click traces what references it — but
           // e.detail === 1 excludes the second click of a double-click (which
           // arrives as its own click event before the dblclick fires), so
           // renaming doesn't also kick off, cancel, then leave a trace running
           // from the same gesture.
-          if (e.shiftKey) return
-          if (e.metaKey || e.ctrlKey) {
-            e.stopPropagation()
-            data.onCompareType(id)
-          } else if (e.detail === 1) {
-            data.onTraceIncoming(id)
-          }
+          if (e.shiftKey || e.metaKey || e.ctrlKey) return
+          if (e.detail === 1) data.onTraceIncoming(id)
         }}
         title={
-          data.isCompareSelected
-            ? 'Cmd-click another card to compare, or this one to cancel'
-            : data.isIncomingTraceSubject
-              ? 'Click to stop tracing references to this type'
-              : 'Click to trace what references this type · ⌘-click to compare with another · ⇧-click to select'
+          data.isIncomingTraceSubject
+            ? 'Click to stop tracing references to this type'
+            : 'Click to trace what references this type · ⇧-click to select'
         }
       >
         {data.emoji && (

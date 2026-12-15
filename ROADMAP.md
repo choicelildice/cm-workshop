@@ -13,9 +13,6 @@ Card interactions follow the UX Designer's "select first, then act" model
 a click on a card selects it, a press-drag moves it, and every other action
 sits on the selection toolbar or on a small visible control.
 
-- **Compare two types in the matrix.** Two selected types open the same
-  matrix as three or more, and the pair view goes. Toolbar Compare is the
-  only way in; Cmd-click-header compare goes with it.
 - **Reorder fields by a grip.** A ⋮⋮ grip on each row reorders the field on
   pointer events, at any speed, with a live gap preview and Esc to cancel;
   a press-drag on the row body moves the card instead.
@@ -23,7 +20,6 @@ sits on the selection toolbar or on a small visible control.
   Shift or Cmd/Ctrl adds. The → arrow on a reference row traces that field
   (Shift-click adds a second), and the incoming trace moves to the toolbar
   as "Referenced by". Tour copy and a one-time notice explain the change.
-  Needs compare-two-in-matrix first.
 - **Focus.** For boards too large to read as a whole: the selection is the
   picker (box, Shift-click or Find), then Focus in the toolbar fades
   everything else with the trace dimming. It is a view, not a highlight, so
@@ -43,18 +39,20 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Compare two or more content types at once: select them and the
+  toolbar's Compare opens a matrix, one row per field and one column per
+  type with the field's badge where the type has it, rows banded into "in
+  all", "in some" and "in one only" ("in both" and "in one only" for two,
+  with a headline counting each side). Fields are grouped by name (exact,
+  then fuzzy, marked ≈), a row whose members disagree on type, list,
+  localization or required says so, and the headline calls out a type
+  whose every field is in another, or types with the same fields. Toolbar
+  Compare is the only way in: the separate two-type view and Cmd-click on
+  a header to compare are gone (Dec 2026)
 - Fixed: cards picked up with a box selection stay live. Double-click,
   hover icons and field drags work on them straight away instead of after
   the next click; dragging one still moves them all, Backspace deletes them
   all, and arrow keys nudge them all (Dec 2026)
-- Compare three or more content types at once: select them and the
-  toolbar's Compare opens a matrix, one row per field and one column per
-  type with the field's badge where the type has it, rows banded into "in
-  all", "in some" and "in one only". Fields are grouped by the same name
-  matching the pair view uses (exact, then fuzzy, marked ≈), a row whose
-  members disagree on type, list or localization says so, and the headline
-  calls out a type whose every field is in another, or types with the same
-  fields. Exactly two types still open the pair view (Dec 2026)
 - Resize images on the canvas: select an image and drag either side handle.
   The picture keeps its aspect ratio, so the height follows; widths run from
   160 to 1600px. Handles only exist on a selected card, so box-select and

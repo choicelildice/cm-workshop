@@ -15,7 +15,7 @@ interface Props {
   /** The images among them that were made by sewing. */
   sewnIds: string[]
   kinds: KindDef[]
-  /** Two types open the pair view; three or more open the matrix. */
+  /** Two or more types open the comparison matrix. */
   onCompare: (typeIds: string[]) => void
   onSetKind: (ids: string[], kind?: ContentTypeKind) => void
   onDuplicate: (ids: string[]) => void
@@ -55,7 +55,7 @@ export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, 
     >
       <div className="relative flex items-center gap-0.5 bg-white border border-gray-200 rounded-lg shadow-xl px-1 py-0.5">
         {typeIds.length >= 2 && (
-          <button className={button} onClick={() => onCompare(typeIds)} title={typeIds.length === 2 ? 'Compare these two content types' : `Compare these ${typeIds.length} content types side by side`}>
+          <button className={button} onClick={() => onCompare(typeIds)} title={`Compare these ${typeIds.length} content types side by side`}>
             <Columns2 size={13} /> Compare
           </button>
         )}

@@ -1,13 +1,12 @@
 /**
- * Pins the many-type comparison: fields grouped across columns with at most
- * one per type, the same name matching as the pair view, rows banded by how
+ * Pins the comparison matrix: fields grouped across two or more columns with
+ * at most one per type, exact then fuzzy name matching, rows banded by how
  * many types share them, and a column whose fields all appear elsewhere
  * called out as a subset.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compareManyTypes, compareManyOrRefuse, MAX_COMPARE_FIELDS, describeDifferences, differsInline, differsTitle } from '../src/lib/compare-many'
-import { compareContentTypes } from '../src/lib/compare-types'
 import type { ContentField } from '../src/lib/types'
 
 let n = 0
@@ -49,7 +48,7 @@ test('each group holds at most one field per type', () => {
   }
 })
 
-test('fuzzy names group as the pair view would, and are marked', () => {
+test('fuzzy names group, and are marked', () => {
   const r = compareManyTypes([col('A', [f('author')]), col('B', [f('authorRef')]), col('C', [f('Author_Ref', 'reference')])])
   assert.equal(r.inAll.length, 1)
   assert.equal(r.inAll[0].fuzzy, true)
@@ -121,13 +120,33 @@ test('members that agree on everything have no differences', () => {
   assert.deepEqual(r.inAll[0].differences, [])
 })
 
-test('the pair view reports a required-only difference with the same wording as the matrix', () => {
-  const a = f('title', 'text', { required: true }), b = f('title')
-  const pair = compareContentTypes([a], [b]).pairs[0]
-  assert.ok(pair.differs?.required, 'compare-types flags required')
-  const d = describeDifferences([{ type: 'Hero', field: a }, { type: 'Landing Page', field: b }])
-  assert.equal(differsInline(d), 'required in Hero only')
-  assert.equal(differsTitle(d), 'required in Hero only')
+test('two types: shared fields are in all, the rest in one only, none in some', () => {
+  const r = compareManyTypes([hero, landing])
+  assert.deepEqual(r.inAll.map((g) => g.name), ['Internal Name', 'Title'])
+  assert.deepEqual(r.inSome, [])
+  assert.deepEqual(r.inOne.map((g) => g.name).sort(), ['CTA', 'Content', 'Description', 'Hero Banner', 'Hero Image', 'Slug'])
+})
+
+test('two types: a fuzzy pair groups, and a required-only difference is worded per type', () => {
+  const r = compareManyTypes([
+    col('Hero', [f('title', 'text', { required: true }), f('author')]),
+    col('Landing Page', [f('Title'), f('authorRef', 'reference')]),
+  ])
+  assert.equal(r.inAll.length, 2)
+  const title = r.inAll.find((g) => g.name === 'title')!
+  assert.equal(differsInline(title.differences), 'required in Hero only')
+  assert.equal(differsTitle(title.differences), 'required in Hero only')
+  const author = r.inAll.find((g) => g.members.Hero.name === 'author')!
+  assert.equal(author.fuzzy, true)
+  assert.equal(differsInline(author.differences), 'Text / Reference')
+})
+
+test('two types: one inside the other is a subset; the same fields are identical', () => {
+  assert.deepEqual(compareManyTypes([hero, advert]).subsets, [{ of: 'Advertisement', within: 'Hero' }])
+  const twin = col('Twin', advert.fields.map((x) => ({ ...x, id: x.id + 't' })))
+  const r = compareManyTypes([advert, twin])
+  assert.deepEqual(r.identical, [['Advertisement', 'Twin']])
+  assert.deepEqual(r.subsets, [])
 })
 
 test('inline detail falls back to the kinds when it would not fit', () => {

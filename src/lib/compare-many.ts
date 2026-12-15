@@ -1,18 +1,16 @@
 /**
- * Structural comparison across three or more content types, as a matrix: one
+ * Structural comparison across two or more content types, as a matrix: one
  * row per field, one column per type, a mark where the type has the field.
  *
- * The two-type comparison (compare-types) pairs fields; this groups them. A
- * group holds at most one field per type. Exact matches on the normalised name
- * form the first groups; then the closest two groups that share no type are
- * merged while their names are similar enough, the same threshold and
- * similarity the pair view uses, so a field the pair view would match the
- * matrix matches too.
+ * Fields are grouped, at most one field per type in a group. Exact matches on
+ * the normalised name form the first groups; then the closest two groups that
+ * share no type are merged while their names are similar enough (see
+ * compare-types for the similarity and its threshold).
  *
  * Rows come back in three bands, which is how the matrix is read: fields every
  * type has, fields some types share, fields only one type has. A column whose
  * every field appears in another column is called out: that is the
- * "do we need both of these?" signal, as it is for the pair view.
+ * "do we need both of these?" signal.
  */
 import type { ContentField } from './types'
 import { normalize, similarity, FUZZY_THRESHOLD } from './compare-types'
@@ -104,12 +102,11 @@ function listNames(names: string[]): string {
 
 /**
  * How the same field differs between types, if it does, worded for a row and
- * for its tooltip. Shared by the matrix and the pair view so both give one
- * verdict. The field type is compared by its Contentful label per type (ids
- * with one label cannot occur: migrateFieldType rewrites legacy ids on load,
- * before any field reaches this); each flag is named with the types that set
- * it ("required in Hero only"), since a flag set on one side and not the
- * other is the usual case and reads better than true/false per column.
+ * for its tooltip. The field type is compared by its Contentful label per
+ * type (ids with one label cannot occur: migrateFieldType rewrites legacy ids
+ * on load, before any field reaches this); each flag is named with the types
+ * that set it ("required in Hero only"), since a flag set on one side and not
+ * the other is the usual case and reads better than true/false per column.
  */
 export function describeDifferences(members: { type: string; field: ContentField }[]): RowDifference[] {
   if (members.length < 2) return []

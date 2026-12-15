@@ -65,13 +65,6 @@ export interface ContentTypeNodeData {
    * reverse? none?), so it always starts with none, same as a brand-new card.
    */
   onDuplicateType: (nodeId: string) => void
-  /**
-   * Cmd/Ctrl-click a card header to select it for comparison. A second
-   * Cmd-click on a different card compares them; on the same card, clears it.
-   */
-  onCompareType: (nodeId: string) => void
-  /** True while this card is the lone selection, waiting for a second pick. */
-  isCompareSelected?: boolean
   /** True briefly after jumping here from the search box, to draw the eye. */
   isJumpTarget?: boolean
   /**
