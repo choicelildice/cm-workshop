@@ -57,10 +57,14 @@ ahead of review; PR descriptions from that period say so.
   stale lines rather than let them rot.
 - **Gates.** `npm run build` runs the data-safety check, the unit tests and the
   Next build. On top of that: `npx tsc --noEmit` clean, `npm run lint` with no
-  errors and no warnings, and the `scripts/e2e` scripts against that production
-  build on a spare port you own (they need Google Chrome and `APP_PASSWORD` in
-  `.env.local`; dev mode double-runs effects, so proof is never on `next dev`).
-  Each feature adds its own e2e script.
+  errors and no warnings, and the `scripts/e2e` scripts against a production
+  build. The e2e proof is the `e2e` GitHub Actions run on the exact head
+  commit (`.github/workflows/e2e.yml`, which runs every script but
+  `pause-probe.mjs`); quote its run and result. Local runs are optional: on a
+  spare port you own, with Google Chrome, and with `APP_PASSWORD` set or a
+  server started with `ALLOW_NO_PASSWORD=1` and no code. Dev mode double-runs
+  effects, so proof is never on `next dev`. Each feature adds its own e2e
+  script; the workflow picks it up.
 - **Name the commit, the base and the tree.** Every verification, review and
   QA report says which commit it ran on, what it was based on, and whether that
   was a clean clone of the PR tip or a workspace with other branches applied.

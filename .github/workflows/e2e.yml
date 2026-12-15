@@ -1,0 +1,68 @@
+name: e2e
+
+# The gates and every scripts/e2e script against a production build, in the
+# runner's Google Chrome. No secrets: the server runs with no access code, so
+# the scripts skip the login page.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Scoped to this job; the Vercel build never sees GitHub Actions env.
+      ALLOW_NO_PASSWORD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PORT: '3124'
+      E2E_ARTIFACTS: e2e-artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start the production build
+        run: |
+          mkdir -p "$E2E_ARTIFACTS"
+          npx next start -p "$PORT" > "$E2E_ARTIFACTS/server.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -sf -o /dev/null "http://localhost:$PORT/" && exit 0
+            sleep 1
+          done
+          echo "Server did not answer on port $PORT"; exit 1
+      - name: Run every e2e script
+        # pause-probe.mjs is left out: it is meant for a deliberately broken build.
+        run: |
+          set -o pipefail
+          google-chrome --version
+          failed=()
+          for script in scripts/e2e/*.mjs; do
+            name=$(basename "$script" .mjs)
+            case "$name" in lib|pause-probe) continue ;; esac
+            echo "::group::$name"
+            if node "$script" "http://localhost:$PORT" 2>&1 | tee "$E2E_ARTIFACTS/$name.log"; then :; else failed+=("$name"); fi
+            echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -gt 0 ]; then echo "Failed: ${failed[*]}"; exit 1; fi
+          echo "All e2e scripts passed"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ github.sha }}
+          path: e2e-artifacts
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,10 +1,13 @@
 /**
- * Shared scaffolding for the manual end-to-end scripts in this directory.
+ * Shared scaffolding for the end-to-end scripts in this directory.
  *
- * These scripts drive a real Chrome against a running production build. They
- * use fixed sleeps (waitForTimeout) around the app's 400ms save debounce and
- * React Flow's layout rather than polling for state, which is fine for a
- * script a person runs and reads, and would not be for CI.
+ * These scripts drive a real Chrome against a running production build,
+ * locally or in CI (.github/workflows/e2e.yml). They use fixed sleeps
+ * (waitForTimeout) around the app's 400ms save debounce and React Flow's
+ * layout rather than polling for state.
+ *
+ * With E2E_ARTIFACTS set to a directory, every context records a video there
+ * and every open page is screenshotted when the browser closes.
  */
 import { chromium } from 'playwright-core'
 import fs from 'node:fs'
@@ -12,15 +15,37 @@ import path from 'node:path'
 
 export const ROOT = new URL('../../', import.meta.url).pathname
 
-/** APP_PASSWORD from .env.local; empty when unset (the app then has no gate). */
+const ARTIFACTS = process.env.E2E_ARTIFACTS ? path.resolve(process.env.E2E_ARTIFACTS) : null
+
+/**
+ * APP_PASSWORD from the environment, else from .env.local, else empty: a
+ * server run with ALLOW_NO_PASSWORD=1 and no code has no gate to log into.
+ */
 export function readPassword() {
-  const envText = fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8')
+  if (process.env.APP_PASSWORD) return process.env.APP_PASSWORD
+  const envFile = path.join(ROOT, '.env.local')
+  if (!fs.existsSync(envFile)) return ''
+  const envText = fs.readFileSync(envFile, 'utf8')
   return envText.match(/^APP_PASSWORD=(.*)$/m)?.[1].trim().replace(/^["']|["']$/g, '') ?? ''
 }
 
 /** Local Google Chrome through playwright-core's channel; no browser download. */
-export function launch() {
-  return chromium.launch({ channel: 'chrome', headless: true })
+export async function launch() {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  if (!ARTIFACTS) return browser
+  fs.mkdirSync(ARTIFACTS, { recursive: true })
+  const script = path.basename(process.argv[1] ?? 'e2e', '.mjs')
+  const close = browser.close.bind(browser)
+  browser.close = async () => {
+    let n = 0
+    for (const context of browser.contexts()) {
+      for (const page of context.pages()) {
+        await page.screenshot({ path: path.join(ARTIFACTS, `${script}-${++n}.png`), fullPage: true }).catch(() => {})
+      }
+    }
+    return close()
+  }
+  return browser
 }
 
 /**
@@ -30,11 +55,15 @@ export function launch() {
  * for scripts that drive the touch path.
  */
 export async function openApp(browser, base, { acceptDownloads = false, hasTouch = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, acceptDownloads, hasTouch })
+  const viewport = { width: 1920, height: 1080 }
+  const recordVideo = ARTIFACTS ? { dir: ARTIFACTS, size: viewport } : undefined
+  const context = await browser.newContext({ viewport, acceptDownloads, hasTouch, recordVideo })
   const page = await context.newPage()
   await page.goto(`${base}/login`)
   if (page.url().includes('/login')) {
-    await page.fill('input[name="password"]', readPassword())
+    const password = readPassword()
+    if (!password) throw new Error(`${base} asks for an access code; set APP_PASSWORD or run the server with ALLOW_NO_PASSWORD=1 and no code`)
+    await page.fill('input[name="password"]', password)
     await page.keyboard.press('Enter')
     await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 60000 })
   }
