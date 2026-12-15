@@ -8,14 +8,34 @@ rather than letting it go stale.
 
 ## Now
 
-- **Filter/focus mode.** A way to pick a working subset of content types and
-  fade everything else, for boards too large to read as a whole. Contentful's
-  own visualizer does something similar but doesn't let you choose the set
-  by hand. Reuses the existing dimming mechanism built for reference tracing
-  (fade to 30% opacity, fade unrelated edges) driven by a checklist
-  multi-select instead of a field click. Open question: should a focus set be
-  saveable/named so you can flip between a couple of views on a big board, or
-  is per-session (clears on reload, like tracing today) enough for now?
+Card interactions follow the UX Designer's "select first, then act" model
+(Joe approved, Dec 2026; proposal in `cm-workshop-design/card-interactions`):
+a click on a card selects it, a press-drag moves it, and every other action
+sits on the selection toolbar or on a small visible control.
+
+- **Box-selected cards stay live.** After a box selection React Flow leaves
+  a rectangle over the cards that takes every press, so double-click, hover
+  icons and field drags stop working until the next click. Drop it when the
+  box selection ends and remove the per-feature workarounds; group drag,
+  Backspace and arrow-key nudge must keep working (today the rectangle holds
+  the keyboard focus the nudge relies on).
+- **Compare two types in the matrix.** Two selected types open the same
+  matrix as three or more, and the pair view goes. Toolbar Compare is the
+  only way in; Cmd-click-header compare goes with it.
+- **Reorder fields by a grip.** A ⋮⋮ grip on each row reorders the field on
+  pointer events, at any speed, with a live gap preview and Esc to cancel;
+  a press-drag on the row body moves the card instead.
+- **One click model.** A plain click anywhere on a card only selects it;
+  Shift or Cmd/Ctrl adds. The → arrow on a reference row traces that field
+  (Shift-click adds a second), and the incoming trace moves to the toolbar
+  as "Referenced by". Tour copy and a one-time notice explain the change.
+  Needs compare-two-in-matrix first.
+- **Focus.** For boards too large to read as a whole: the selection is the
+  picker (box, Shift-click or Find), then Focus in the toolbar fades
+  everything else with the trace dimming. It is a view, not a highlight, so
+  Esc and empty-canvas clicks leave it on; a banner ("Focused on 6 of 24
+  types · Add selected · Show all") ends it. Faded cards stay selectable.
+  Session-only, cleared on reload. Needs the one click model.
 - **Field validation beyond the three checkboxes.** Today a field only
   carries required / array / localized. Contentful's CMA supports far more
   (regex pattern, size/range limits, enum lists, unique, asset constraints,
@@ -157,6 +177,13 @@ rather than letting it go stale.
 
 ## Later / under consideration
 
+- **Thin the card header.** Header hover keeps only emoji and rename; Kind,
+  Duplicate and Delete live in the toolbar, and Enter renames the selected
+  card. Joe decides after living with the one click model.
+- **A selected card shows its own arrows.** The proposal's Alternative B:
+  a single selected card draws its incoming and outgoing arrows on top and
+  tints its neighbours, with no mode to clear. Needs a check on a dense
+  board for noise before it is built.
 - **Clamp stored image widths on load.** A resized image stores its width;
   React Flow sizes the node frame from it as well as the card, so a value
   outside 160..1600 (a hand-edited export, a future import shape) would size
