@@ -13,12 +13,6 @@ Card interactions follow the UX Designer's "select first, then act" model
 a click on a card selects it, a press-drag moves it, and every other action
 sits on the selection toolbar or on a small visible control.
 
-- **Box-selected cards stay live.** After a box selection React Flow leaves
-  a rectangle over the cards that takes every press, so double-click, hover
-  icons and field drags stop working until the next click. Drop it when the
-  box selection ends and remove the per-feature workarounds; group drag,
-  Backspace and arrow-key nudge must keep working (today the rectangle holds
-  the keyboard focus the nudge relies on).
 - **Compare two types in the matrix.** Two selected types open the same
   matrix as three or more, and the pair view goes. Toolbar Compare is the
   only way in; Cmd-click-header compare goes with it.
@@ -49,6 +43,10 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Fixed: cards picked up with a box selection stay live. Double-click,
+  hover icons and field drags work on them straight away instead of after
+  the next click; dragging one still moves them all, Backspace deletes them
+  all, and arrow keys nudge them all (Dec 2026)
 - Compare three or more content types at once: select them and the
   toolbar's Compare opens a matrix, one row per field and one column per
   type with the field's badge where the type has it, rows banded into "in
