@@ -237,13 +237,16 @@ now = await stored()
 // React Flow's keyboard nudge also stores its own dragging: false (ROADMAP Later)
 check('i) ...and a nudge after it is saved', sameBoard(movedHero, now), { diff: diff(movedHero, now) })
 await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(800)
-const otherBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('cm-workshop-project-other')))
-const caddBefore = await stored()
-await clickEmpty(); await openThree()
 const switchTo = async (name) => {
   await page.locator('[title="Switch project"]').click(); await page.waitForTimeout(200)
   await page.locator(`button:has-text("${name}")`).last().click(); await page.waitForTimeout(1500)
 }
+// A board's first open stores React Flow's measured sizes on its cards, as on
+// main, so Other is visited once before its stored copy is taken
+await switchTo('Other'); await switchTo('cadd')
+const otherBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('cm-workshop-project-other')))
+const caddBefore = await stored()
+await clickEmpty(); await openThree()
 await switchTo('Other')
 check('i) switching to Other with a comparison open shows no matrix and no badge', (await page.locator(node('o1')).count()) === 1 && await plainBoard(), await badges())
 await switchTo('cadd')
