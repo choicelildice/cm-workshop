@@ -709,6 +709,7 @@ export default function WorkshopApp() {
           <span>
             <span className="font-semibold">Cards changed.</span> Drag a card anywhere to move it, or use ⋮⋮ to
             reorder fields. Click → on a reference field to trace it. <em>Referenced by</em> is in the toolbar.
+            While comparing, ⌘- or Shift-click another type to add it.
           </span>
           <button className="text-blue-400 hover:text-blue-700 mt-0.5" onClick={dismissCardsHint} title="Got it">
             <X size={13} />

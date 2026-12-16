@@ -65,7 +65,9 @@ export const TOUR_STEPS: TourStep[] = [
       'Click \u2192 on a Reference field to light up where it points and fade everything else. ' +
       'Shift-click another \u2192 to compare them: anything both reference is called out, ' +
       'which is how you spot types doing overlapping jobs. Select a card and choose Referenced by ' +
-      'to flip the question: what references this type, not what it references.',
+      'to flip the question: what references this type, not what it references. Select two or more ' +
+      'types and choose Compare to line up their fields; while comparing, \u2318- or Shift-click ' +
+      'another type to add it.',
     placement: 'top',
   },
   {
