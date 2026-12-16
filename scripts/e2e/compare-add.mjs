@@ -16,10 +16,15 @@
  *   e) × removes a column and its badge, and there is no × at 2 columns
  *   f) a click on empty canvas deselects and leaves the matrix open; Esc
  *      closes it, and so does Close, and the badges go with it
- *   g) a Cmd-click on a sticky leaves the matrix alone
+ *   g) a Cmd-click on a sticky or an image leaves the matrix alone
  *   h) an add that would pass 500 fields is refused with a notice, and the
  *      matrix is unchanged
- *   i) the stored board is unchanged throughout: no badge, no compare state
+ *   i) the stored board is unchanged throughout: no badge, no compare state.
+ *      With three columns open, a reload shows a plain board that still
+ *      saves, and switching to another project and back shows no matrix and
+ *      no badges and changes neither stored board
+ *   j) a comparison whose cards were deleted down to one is not live: arrow
+ *      keys nudge again, and a Cmd-click on a type opens no matrix
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3124 npm run start &
@@ -48,17 +53,24 @@ const diff = (x, y, at = '') => {
 }
 const sameBoard = (x, y) => diff(x, y).length === 0
 
-/** Seeds one board and opens it. `nodes` are built in the page from plain specs. */
+/**
+ * Seeds one board and opens it, with a second one-card project, Other, to
+ * switch to. `nodes` are built in the page from plain specs; an image has no
+ * stored picture, so it shows as an empty frame.
+ */
 async function seed(page, id, specs) {
   await page.evaluate(({ id, specs }) => {
     let n = 0
     const f = (name) => ({ id: `f${++n}`, name, type: 'text', required: false, isArray: false })
     const nodes = specs.map((s) => (s.sticky
       ? { id: s.id, type: 'sticky', position: { x: s.x, y: s.y }, width: 200, height: 150, data: { text: 'note', color: '#FFCEE0' } }
-      : { id: s.id, type: 'contentType', position: { x: s.x, y: s.y }, data: { label: s.label, fields: s.fields.map(f) } }))
+      : s.image
+        ? { id: s.id, type: 'image', position: { x: s.x, y: s.y }, data: { label: 'pic.png' } }
+        : { id: s.id, type: 'contentType', position: { x: s.x, y: s.y }, data: { label: s.label, fields: s.fields.map(f) } }))
     localStorage.clear()
-    localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: id, updatedAt: 1 }]))
+    localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: id, updatedAt: 1 }, { id: 'other', name: 'Other', updatedAt: 1 }]))
     localStorage.setItem(`cm-workshop-project-${id}`, JSON.stringify({ nodes, edges: [] }))
+    localStorage.setItem('cm-workshop-project-other', JSON.stringify({ nodes: [{ id: 'o1', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Elsewhere', fields: [f('Title')] } }], edges: [] }))
     localStorage.setItem('cm-workshop-current', id)
     localStorage.setItem('cm-workshop-tour-seen', '1')
     localStorage.setItem('cm-workshop-nav-hint-seen', '1')
@@ -81,6 +93,7 @@ await seed(page, 'cadd', [
   { id: 'promo', label: 'Promo', x: 780, y: 0, fields: ['Title', 'CTA'] },
   { id: 'card', label: 'Card', x: 1040, y: 0, fields: ['Title'] },
   { id: 'note', sticky: true, x: 1300, y: 0 },
+  { id: 'pic', image: true, x: 1560, y: 0 },
 ])
 
 const node = (id) => `.react-flow__node[data-id="${id}"]`
@@ -95,7 +108,7 @@ const header = async (id) => {
   return { x: b.x + Math.min(30, b.width / 2), y: centre(b).y }
 }
 const clickOn = async (id, modifier) => {
-  const p = id === 'note' ? centre(await page.locator(node('note')).boundingBox()) : await header(id)
+  const p = id === 'note' || id === 'pic' ? centre(await page.locator(node(id)).boundingBox()) : await header(id)
   if (!(await topmostIn(p, node(id)))) check(`(setup) ${id} is the topmost element at its click point`, false, p)
   if (modifier) await page.keyboard.down(modifier)
   await page.mouse.click(p.x, p.y)
@@ -120,7 +133,7 @@ const empty = { x: cv.x + cv.width * 0.8, y: cv.y + cv.height * 0.85 }
 const clickEmpty = async () => { await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(250) }
 
 const baseline = await stored()
-check('seed: six cards and a sticky', (await page.locator('.react-flow__node').count()) === 7)
+check('seed: six cards, a sticky and an image', (await page.locator('.react-flow__node').count()) === 8)
 check('seed: the empty-canvas point is clear', await topmostIn(empty, '.react-flow__pane'))
 
 // Open the comparison from the toolbar
@@ -179,11 +192,15 @@ check('d) ...and then has nothing left to add', (await addSelected.count()) === 
 await clickOn('note', 'Meta')
 check('g) a Cmd-click on the sticky leaves the matrix alone', same(await columns(), ['Hero', 'Landing', 'Advert', 'Promo']), await columns())
 check('g) ...and only changes the selection', (await selectedIds()).includes('note'), await selectedIds())
+await clickOn('pic', 'Meta')
+check('g) a Cmd-click on the image leaves the matrix alone', same(await columns(), ['Hero', 'Landing', 'Advert', 'Promo']), await columns())
+check('g) ...and only changes the selection', (await selectedIds()).includes('pic'), await selectedIds())
 
 // i) the board in storage, with the matrix open and badges showing
 await page.waitForTimeout(600)
 let now = await stored()
 check('i) with four columns and badges showing, the stored board is unchanged', sameBoard(baseline, now), { diff: diff(baseline, now) })
+check('i) ...and no stored card carries a badge', now.nodes.every((n) => !('compareColumn' in n.data)))
 
 // f) an empty-canvas click leaves it open; Esc closes it, and so does Close
 await clickEmpty()
@@ -198,6 +215,66 @@ check('f) Close closes it too', (await page.locator(MATRIX).count()) === 0 && Ob
 await clickEmpty(); await page.waitForTimeout(600)
 now = await stored()
 check('i) after the comparison closes, the stored board is unchanged', sameBoard(baseline, now), { diff: diff(baseline, now) })
+
+// i) reload and project switch with three columns open
+const openThree = async () => {
+  await clickOn('hero'); await clickOn('landing', 'Shift')
+  await page.locator(`${TOOLBAR} button:has-text("Compare")`).click(); await page.waitForTimeout(400)
+  await clickOn('advert', 'Meta')
+}
+const plainBoard = async () => (await page.locator(MATRIX).count()) === 0 && Object.keys(await badges()).length === 0
+await openThree()
+await page.waitForTimeout(600)
+now = await stored()
+check('i) with three columns open, badges show and the stored board is unchanged', same(await badges(), { hero: '1', landing: '2', advert: '3' }) && sameBoard(baseline, now), { badges: await badges(), diff: diff(baseline, now) })
+await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
+check('i) after a reload there is no matrix and no badge', await plainBoard(), await badges())
+check('i) ...and saving is not paused', (await page.locator('[data-testid="save-paused"]').count()) === 0)
+check('i) ...and the stored board is unchanged', sameBoard(baseline, await stored()), { diff: diff(baseline, await stored()) })
+await clickOn('hero'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800)
+const movedHero = { ...baseline, nodes: baseline.nodes.map((n) => (n.id === 'hero' ? { ...n, position: { ...n.position, x: n.position.x + 5 }, dragging: false } : n)) }
+now = await stored()
+// React Flow's keyboard nudge also stores its own dragging: false (ROADMAP Later)
+check('i) ...and a nudge after it is saved', sameBoard(movedHero, now), { diff: diff(movedHero, now) })
+await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(800)
+const otherBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('cm-workshop-project-other')))
+const caddBefore = await stored()
+await clickEmpty(); await openThree()
+const switchTo = async (name) => {
+  await page.locator('[title="Switch project"]').click(); await page.waitForTimeout(200)
+  await page.locator(`button:has-text("${name}")`).last().click(); await page.waitForTimeout(1500)
+}
+await switchTo('Other')
+check('i) switching to Other with a comparison open shows no matrix and no badge', (await page.locator(node('o1')).count()) === 1 && await plainBoard(), await badges())
+await switchTo('cadd')
+check('i) ...and switching back shows a plain board too', (await page.locator(node('hero')).count()) === 1 && await plainBoard(), await badges())
+await page.waitForTimeout(600)
+const otherAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('cm-workshop-project-other')))
+check('i) ...and neither stored board changed', sameBoard(caddBefore, await stored()) && sameBoard(otherBefore, otherAfter), { cadd: diff(caddBefore, await stored()), other: diff(otherBefore, otherAfter) })
+
+// j) a comparison deleted down to one card. Empty types delete without a confirm.
+await seed(page, 'cghost', [
+  { id: 'spacer', label: 'Spacer', x: -450, y: 0, fields: [] },
+  { id: 'g1', label: 'Gee One', x: 0, y: 0, fields: [] },
+  { id: 'g2', label: 'Gee Two', x: 260, y: 0, fields: [] },
+  { id: 'keep', label: 'Keep', x: 520, y: 0, fields: ['Title'] },
+])
+const ghostStored = () => page.evaluate(() => JSON.parse(localStorage.getItem('cm-workshop-project-cghost')))
+await clickOn('g1'); await clickOn('g2', 'Shift')
+await page.locator(`${TOOLBAR} button:has-text("Compare")`).click(); await page.waitForTimeout(400)
+check('j) Gee One and Gee Two are compared', same(await columns(), ['Gee One', 'Gee Two']), await columns())
+const g2h = await page.locator(`${node('g2')} .rounded-t-lg`).boundingBox()
+await page.mouse.move(g2h.x + g2h.width / 2, centre(g2h).y); await page.waitForTimeout(200)
+await page.locator(`${node('g2')} [title="Delete content type"]`).click({ force: true }); await page.waitForTimeout(400)
+check('j) with Gee Two deleted, the matrix and the badges are gone', (await page.locator(node('g2')).count()) === 0 && await plainBoard(), await badges())
+await boxOver(['g1'])
+const g1x = (await ghostStored()).nodes.find((n) => n.id === 'g1').position.x
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800)
+const g1after = (await ghostStored()).nodes.find((n) => n.id === 'g1').position.x
+check('j) the board’s arrow keys nudge a box-selected card again', g1after === g1x + 5, { before: g1x, after: g1after })
+await clickOn('keep', 'Meta')
+check('j) a Cmd-click on another type opens no matrix and adds no badge', await plainBoard(), await badges())
+check('j) ...and only changes the selection', same(await selectedIds(), ['g1', 'keep']), await selectedIds())
 
 // h) the 500-field limit. Spacer sits above, so the toolbar has room over the tall cards.
 const many = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`)
