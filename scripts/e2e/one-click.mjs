@@ -23,8 +23,15 @@
  *   h) the connect dot and the → are separate targets: a press-drag from the
  *      dot's outer ring, 7 card pixels from its centre, draws a relationship,
  *      and a click on → traces and starts no connection
- *   i) a user past the tour sees the one-time "Cards changed" notice after
+ *   i) a box selection leaves a running trace or Referenced by alone, mid-box
+ *      and after, and Referenced by follows the box down to one type
+ *   j) the stored board: a narrowing click, a → trace and Referenced by leave
+ *      it exactly as it was, with no `selected` on any card or arrow; a nudge
+ *      saved while they are live stores the move and nothing else
+ *   k) a user past the tour sees the one-time "Cards changed" notice after
  *      the navigation notice, never with it; dismissed, it stays away
+ *   l) where the browser reports a Mac, Ctrl is not an add key (macOS turns
+ *      Ctrl-click into a right-click, which sends no click), and Cmd still is
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3124 npm run start &
@@ -34,6 +41,8 @@
  * lib.mjs). Exits non-zero on any failure.
  */
 import { launch, openApp } from './lib.mjs'
+
+const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 const base = process.argv[2] ?? 'http://localhost:3123'
 const CANVAS = '[data-tour="canvas"]'
@@ -226,20 +235,98 @@ legend = await traceLegend(page)
 check('h) a click on Related’s → traces it and starts no connection', same(legend, ['Article.Related']) && connecting === 0 && (await page.locator('.react-flow__edge').count()) === edgesNow, { legend, connecting })
 await page.keyboard.press('Escape')
 
-// i) the one-time notice, one per load, after the navigation notice
+// i) box selection while a trace or Referenced by is running
+const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('cm-workshop-project-oc')))
+/** Presses on empty canvas below `from`'s bottom-right, then sweeps up to `to`'s header. */
+const boxFrom = async (from, to) => {
+  const a = await page.locator(node(from)).boundingBox(), b = await page.locator(node(to)).boundingBox()
+  const start = { x: a.x + a.width - 20, y: Math.max(a.y + a.height, b.y + b.height) + 40 }
+  check(`i) the box from ${from} starts on empty canvas`, await topmostIn(page, start, '.react-flow__pane'))
+  await page.mouse.move(start.x, start.y); await page.mouse.down()
+  return async (id, edge = 20) => {
+    const c = await page.locator(node(id)).boundingBox()
+    await page.mouse.move(c.x + edge, c.y + 8, { steps: 10 }); await page.waitForTimeout(200)
+  }
+}
+await clickEmpty()
+await arrow('Author').click(); await page.waitForTimeout(250)
+const tracedDim = await dimmedIds(page)
+let sweep = await boxFrom('post', 'page')
+await sweep('page')
+check('i) mid-box over Page and Post, the trace is still showing', same(await traceLegend(page), ['Article.Author']) && same(await dimmedIds(page), tracedDim), { legend: await traceLegend(page), dim: await dimmedIds(page) })
+await page.mouse.up(); await page.waitForTimeout(300)
+check('i) after the box, both are selected and the trace is unchanged', same(await selectedIds(page), ['page', 'post']) && same(await traceLegend(page), ['Article.Author']) && same(await dimmedIds(page), tracedDim), { sel: await selectedIds(page), legend: await traceLegend(page) })
+check('i) ...with no Referenced by for two types', (await refBy.count()) === 0)
+await page.keyboard.press('Escape'); await page.waitForTimeout(250)
+await clickAt((await regions()).header); await refBy.click(); await page.waitForTimeout(250)
+const incomingDim = await dimmedIds(page)
+sweep = await boxFrom('post', 'page')
+await sweep('page')
+check('i) mid-box over two types, Referenced by is still showing and its button is gone', (await incomingLegend(page)) === 1 && same(await dimmedIds(page), incomingDim) && (await refBy.count()) === 0, { dim: await dimmedIds(page), button: await refBy.count() })
+await sweep('post')
+check('i) shrunk to Post, the button is back and marked on', (await refBy.count()) === 1 && (await refBy.getAttribute('aria-pressed')) === 'true', await selectedIds(page))
+await page.mouse.up(); await page.waitForTimeout(300)
+check('i) after the box, Post is selected and Referenced by is unchanged', same(await selectedIds(page), ['post']) && (await incomingLegend(page)) === 1 && same(await dimmedIds(page), incomingDim), { sel: await selectedIds(page), dim: await dimmedIds(page) })
+sweep = await boxFrom('page', 'page'); await sweep('page', 10); await page.mouse.up(); await page.waitForTimeout(300)
+check('i) a box over Page alone offers Referenced by for Page, not marked on, and Post’s stays', same(await selectedIds(page), ['page']) && (await refBy.getAttribute('aria-pressed')) === 'false' && (await incomingLegend(page)) === 1, { sel: await selectedIds(page) })
+await page.keyboard.press('Escape'); await page.waitForTimeout(250)
+
+// j) the stored board after clicks that only select or highlight
+await clickEmpty(); await page.waitForTimeout(600)
+const leaks = (b) => [...b.nodes, ...b.edges].filter((x) => 'selected' in x).map((x) => x.id)
+const TRANSIENT = ['tracedFieldColors', 'traceTargetColor', 'isIncomingTraceSubject', 'incomingTraceSourceColor', 'isJumpTarget', 'hasClipboard', 'kinds']
+const transient = (b) => b.nodes.flatMap((n) => Object.keys(n.data).filter((k) => TRANSIENT.includes(k) || typeof n.data[k] === 'function').map((k) => `${n.id}.${k}`))
+const baseline = await stored()
+check('j) the stored board starts with no selected flag and no transient key', leaks(baseline).length === 0 && transient(baseline).length === 0, { leaks: leaks(baseline), transient: transient(baseline) })
+sweep = await boxFrom('post', 'page'); await sweep('page'); await page.mouse.up(); await page.waitForTimeout(300)
+await clickAt((await regions())['text row']); await page.waitForTimeout(700)
+let now = await stored()
+check('j) after a box and a narrowing click, the stored board is unchanged', same(await selectedIds(page), ['post']) && same(now, baseline), { leaks: leaks(now), transient: transient(now) })
+await arrow('Author').click(); await page.waitForTimeout(700)
+now = await stored()
+check('j) after a → trace, the stored board is unchanged', same(await traceLegend(page), ['Article.Author']) && same(now, baseline), { leaks: leaks(now), transient: transient(now) })
+const nudged = (b, dx) => ({ ...b, nodes: b.nodes.map((n) => (n.id === 'post' ? { ...n, position: { ...n.position, x: n.position.x + dx } } : n)) })
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800)
+now = await stored()
+check('j) a nudge saved during the trace, with Post selected, stores the move and nothing else', same(now, nudged(baseline, 5)), { leaks: leaks(now), transient: transient(now), post: now.nodes.find((n) => n.id === 'post').position })
+await page.keyboard.press('Escape'); await page.waitForTimeout(250)
+await clickAt((await regions()).header); await refBy.click(); await page.waitForTimeout(700)
+now = await stored()
+check('j) after Referenced by, the stored board is unchanged', (await incomingLegend(page)) === 1 && same(now, nudged(baseline, 5)), { leaks: leaks(now), transient: transient(now) })
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800)
+now = await stored()
+check('j) a nudge saved during Referenced by stores the move and nothing else', same(now, nudged(baseline, 10)), { leaks: leaks(now), transient: transient(now) })
+await page.keyboard.press('Escape'); await page.waitForTimeout(250)
+
+// k) the one-time notice, one per load, after the navigation notice
 const CARDS = 'text=Cards changed.'
 const NAV = 'text=Moving around has changed'
 await seed(page, { cardsSeen: true })
-check('i) no notice for a user who has seen both', (await page.locator(CARDS).count()) === 0 && (await page.locator(NAV).count()) === 0)
+check('k) no notice for a user who has seen both', (await page.locator(CARDS).count()) === 0 && (await page.locator(NAV).count()) === 0)
 await seed(page, { navSeen: false, cardsSeen: false })
-check('i) a user who has seen neither gets the navigation notice first, alone', (await page.locator(NAV).count()) === 1 && (await page.locator(CARDS).count()) === 0)
+check('k) a user who has seen neither gets the navigation notice first, alone', (await page.locator(NAV).count()) === 1 && (await page.locator(CARDS).count()) === 0)
 await page.locator('[title="Got it"]').click(); await page.waitForTimeout(200)
 await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1200)
-check('i) ...then the Cards changed notice on the next load', (await page.locator(CARDS).count()) === 1 && (await page.locator(NAV).count()) === 0)
+check('k) ...then the Cards changed notice on the next load', (await page.locator(CARDS).count()) === 1 && (await page.locator(NAV).count()) === 0)
 await page.locator('[title="Got it"]').click(); await page.waitForTimeout(200)
-check('i) dismissed, it goes', (await page.locator(CARDS).count()) === 0)
+check('k) dismissed, it goes', (await page.locator(CARDS).count()) === 0)
 await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1200)
-check('i) ...and stays away after a reload', (await page.locator(CARDS).count()) === 0 && (await page.locator(NAV).count()) === 0)
+check('k) ...and stays away after a reload', (await page.locator(CARDS).count()) === 0 && (await page.locator(NAV).count()) === 0)
+
+// l) the Mac rule, with the browser reporting a Mac. CI's Linux Chrome still
+// sends the click a real Mac would not, so this proves the key set, not macOS.
+{
+  const mac = await openApp(browser, base, { userAgent: MAC_UA })
+  const mp = mac.page
+  await seed(mp)
+  const header = async (id) => centre(await mp.locator(`${node(id)} .rounded-t-lg`).boundingBox())
+  const mclick = async (p, key) => { if (key) await mp.keyboard.down(key); await mp.mouse.click(p.x, p.y); if (key) await mp.keyboard.up(key); await mp.waitForTimeout(250) }
+  await mclick(await header('page')); await mclick(await header('post'), 'Control')
+  check('l) on a Mac, Ctrl-click does not add to the selection', same(await selectedIds(mp), ['post']), await selectedIds(mp))
+  await mclick(await header('page'), 'Meta')
+  check('l) ...and Cmd-click still does', same(await selectedIds(mp), ['page', 'post']), await selectedIds(mp))
+  await mac.context.close()
+}
 
 await context.close()
 await browser.close()

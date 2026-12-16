@@ -112,8 +112,14 @@ type PlacementData =
 /** Canvas-space size of a freshly placed sticky; the ghost scales this by zoom. */
 const STICKY_SIZE = 200
 
-/** Held during a click, any of these adds the card to the selection or removes it, as in Miro. */
-const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control']
+/**
+ * Held during a click, any of these adds the card to the selection or removes
+ * it, as in Miro. Not Control on a Mac, where Ctrl-click is a right-click and
+ * sends no click. Detected as React Flow detects a Mac for its own defaults.
+ */
+const MULTI_SELECT_KEYS = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
+  ? ['Shift', 'Meta']
+  : ['Shift', 'Meta', 'Control']
 
 /** React Flow's own chrome stays clickable while placing. */
 const OVERLAY_SELECTOR = '.react-flow__controls, .react-flow__minimap, .react-flow__attribution'
@@ -2340,7 +2346,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
            the press, but the props say so explicitly.
            A card only has to touch the box to be taken, not sit wholly
            inside it, so a loose box around tall cards still catches them.
-           Shift, Cmd or Ctrl adds a card to the selection or removes it. */
+           See MULTI_SELECT_KEYS for the add-to-selection click. */
         panOnDrag={isPlacing ? false : [1, 2]}
         selectionOnDrag={!isPlacing}
         panOnScroll
