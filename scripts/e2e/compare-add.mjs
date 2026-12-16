@@ -102,15 +102,18 @@ const clickOn = async (id, modifier) => {
   if (modifier) await page.keyboard.up(modifier)
   await page.waitForTimeout(300)
 }
-/** A box from above-left of the first card to below-right of the last, on empty canvas. */
+/**
+ * A box from below the cards, on empty canvas, swept up through their headers.
+ * It starts below rather than above, where the selection toolbar floats.
+ */
 const boxOver = async (ids) => {
   const boxes = await Promise.all(ids.map((id) => page.locator(node(id)).boundingBox()))
   const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width))
   const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.height))
-  const start = { x: left - 20, y: top - 30 }
+  const start = { x: left + 10, y: bottom + 30 }
   if (!(await topmostIn(start, '.react-flow__pane'))) check('(setup) the box starts on empty canvas', false, start)
   await page.mouse.move(start.x, start.y); await page.mouse.down()
-  await page.mouse.move(right - 10, bottom + 20, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+  await page.mouse.move(right - 10, top + 8, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
 }
 const cv = await page.locator(CANVAS).boundingBox()
 const empty = { x: cv.x + cv.width * 0.8, y: cv.y + cv.height * 0.85 }
@@ -166,8 +169,9 @@ const addSelected = page.locator(`${MATRIX} [data-testid="compare-add-selected"]
 await boxOver(['landing', 'advert', 'promo'])
 check('d) the box selects Landing, Advert and Promo', same(await selectedIds(), ['advert', 'landing', 'promo']), await selectedIds())
 check('d) ...and leaves the columns as they are', same(await columns(), ['Hero', 'Landing']), await columns())
-check('d) Add selected counts only the two not yet compared', (await addSelected.textContent())?.trim() === 'Add selected (2)', await addSelected.textContent())
-await addSelected.click(); await page.waitForTimeout(300)
+const addLabel = (await addSelected.count()) ? (await addSelected.textContent())?.trim() : null
+check('d) Add selected counts only the two not yet compared', addLabel === 'Add selected (2)', addLabel)
+if (addLabel) { await addSelected.click(); await page.waitForTimeout(300) }
 check('d) Add selected adds Advert and Promo only', same(await columns(), ['Hero', 'Landing', 'Advert', 'Promo']), await columns())
 check('d) ...and then has nothing left to add', (await addSelected.count()) === 0)
 
