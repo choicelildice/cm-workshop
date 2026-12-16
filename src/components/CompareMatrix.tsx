@@ -1,12 +1,18 @@
 'use client'
 
 import { Fragment } from 'react'
+import { X } from 'lucide-react'
 import TypeBadge, { typeLabel } from '@/components/TypeBadge'
 import { differsInline, differsTitle, type FieldGroup, type ManyComparison } from '@/lib/compare-many'
 
 interface Props {
   result: ManyComparison
-  onClear: () => void
+  onClose: () => void
+  /** Takes a column out; offered from three columns up, since two is the least a comparison holds. */
+  onRemove: (typeId: string) => void
+  /** Selected content types that are not columns yet. */
+  addable: number
+  onAddSelected: () => void
 }
 
 /** The row's tooltip: the name, then every difference spelled out per type. */
@@ -20,7 +26,7 @@ function rowTitle(row: FieldGroup): string {
  * many types share them, and a type whose every field appears in another is
  * called out, since that is the type a model review usually asks about.
  */
-export default function CompareMatrix({ result, onClear }: Props) {
+export default function CompareMatrix({ result, onClose, onRemove, addable, onAddSelected }: Props) {
   const { columns, inAll, inSome, inOne, subsets, identical } = result
   const labelOf = (id: string) => columns.find((c) => c.id === id)?.label ?? id
   // With two columns there is no "some": a field is in both or in one
@@ -41,9 +47,16 @@ export default function CompareMatrix({ result, onClear }: Props) {
     >
       <div className="flex items-center justify-between gap-3 mb-1">
         <p className="text-[11px] font-bold text-gray-900 truncate">Comparing {columns.length} content types</p>
-        <button className="text-[11px] text-gray-400 hover:text-gray-700 transition-colors flex-shrink-0" onClick={onClear}>
-          Clear
-        </button>
+        <span className="flex items-center gap-3 flex-shrink-0">
+          {addable > 0 && (
+            <button className="text-[11px] text-blue-600 hover:text-blue-800 transition-colors" onClick={onAddSelected} data-testid="compare-add-selected">
+              Add selected ({addable})
+            </button>
+          )}
+          <button className="text-[11px] text-gray-400 hover:text-gray-700 transition-colors" onClick={onClose}>
+            Close
+          </button>
+        </span>
       </div>
 
       {/* The conclusion first, then the table */}
@@ -68,9 +81,20 @@ export default function CompareMatrix({ result, onClear }: Props) {
         style={{ gridTemplateColumns: `minmax(120px, 1fr) repeat(${columns.length}, minmax(72px, auto))` }}
       >
         <div />
-        {columns.map((c) => (
-          <div key={c.id} className="font-semibold text-gray-700 truncate text-center sticky top-0 bg-white py-0.5" title={c.label}>
-            {c.label}
+        {columns.map((c, i) => (
+          <div key={c.id} className="font-semibold text-gray-700 text-center sticky top-0 bg-white py-0.5 flex items-center justify-center gap-0.5 min-w-0" title={c.label} data-testid="compare-column">
+            <span className="text-[9px] text-blue-700 flex-shrink-0">{i + 1}</span>
+            <span className="truncate">{c.label}</span>
+            {columns.length > 2 && (
+              <button
+                className="flex-shrink-0 text-gray-300 hover:text-gray-700 transition-colors"
+                onClick={() => onRemove(c.id)}
+                title={`Remove ${c.label} from the comparison`}
+                data-testid="compare-remove"
+              >
+                <X size={10} />
+              </button>
+            )}
           </div>
         ))}
 

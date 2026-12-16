@@ -9,7 +9,7 @@
  *   b) Compare opens the matrix: three column headers,
  *      the in-all / in-some / in-one bands with the right rows, the right
  *      number of filled cells, and the subset callout
- *   c) Escape closes it; a click on empty canvas closes it too
+ *   c) Escape closes it; a click on empty canvas leaves it open
  *   d) two selected types open the same matrix: two columns, "In both" and
  *      "In one only" bands, a headline counting each side, the same
  *      required-only wording (Cmd-click on a header is covered in multi-select f)
@@ -101,7 +101,7 @@ check('a) three content types selected offer Compare', (await compareBtn.count()
 // b)
 await compareBtn.click(); await page.waitForTimeout(400)
 check('b) the matrix opens', (await page.locator(MATRIX).count()) === 1)
-const headers = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 4).map((d) => d.textContent))
+const headers = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 4).map((d) => d.querySelector('span.truncate')?.textContent ?? d.textContent))
 check('b) three column headers in selection order', JSON.stringify(headers) === JSON.stringify(['Hero', 'Landing Page', 'Advertisement']), headers)
 check('b) in-all band: Internal Name, Title', JSON.stringify(await bandRows('In all 3')) === JSON.stringify(['Internal Name', 'Title']), await bandRows('In all 3'))
 check('b) in-some band: Description, Content', JSON.stringify(await bandRows('In some')) === JSON.stringify(['Description', 'Content']), await bandRows('In some'))
@@ -118,11 +118,12 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(300)
 check('c) Escape closes the matrix', (await page.locator(MATRIX).count()) === 0)
 await selectRow(['hero', 'landing', 'advert']); await compareBtn.click(); await page.waitForTimeout(400)
 await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(300)
-check('c) a click on empty canvas closes it too', (await page.locator(MATRIX).count()) === 0)
+check('c) a click on empty canvas leaves it open', (await page.locator(MATRIX).count()) === 1)
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
 
 // d)
 await selectRow(['hero', 'landing']); await compareBtn.click(); await page.waitForTimeout(400)
-const headers2 = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 3).map((d) => d.textContent))
+const headers2 = await page.evaluate(() => [...document.querySelectorAll('[data-testid="compare-matrix"] .grid > div')].slice(1, 3).map((d) => d.querySelector('span.truncate')?.textContent ?? d.textContent))
 check('d) two types open the matrix with two columns', (await page.locator(MATRIX).count()) === 1 && JSON.stringify(headers2) === JSON.stringify(['Hero', 'Landing Page']), headers2)
 check('d) in-both band: Internal Name, Title', JSON.stringify(await bandRows('In both')) === JSON.stringify(['Internal Name', 'Title']), await bandRows('In both'))
 check('d) in-one band: the six fields only one side has', JSON.stringify((await bandRows('In one only')).slice().sort()) === JSON.stringify(['CTA', 'Content', 'Description', 'Hero Banner', 'Hero Image', 'Slug']), await bandRows('In one only'))

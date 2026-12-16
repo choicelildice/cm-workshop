@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareManyTypes, compareManyOrRefuse, MAX_COMPARE_FIELDS, describeDifferences, differsInline, differsTitle } from '../src/lib/compare-many'
+import { compareManyTypes, compareManyOrRefuse, extendComparison, MAX_COMPARE_FIELDS, describeDifferences, differsInline, differsTitle } from '../src/lib/compare-many'
 import type { ContentField } from '../src/lib/types'
 
 let n = 0
@@ -168,4 +168,31 @@ test('the matrix is computed at the field limit and refused one above it', () =>
   assert.ok(!('tooLarge' in atLimit))
   const over = compareManyOrRefuse([...cols(MAX_COMPARE_FIELDS), col('Extra', [f('one more')])])
   assert.deepEqual(over, { tooLarge: MAX_COMPARE_FIELDS + 1 })
+})
+
+test('extendComparison appends new columns on the right, in order', () => {
+  const a = col('a', [f('Title')]), b = col('b', [f('Title')]), c = col('c', [f('Body')]), d = col('d', [f('Slug')])
+  assert.deepEqual(extendComparison(['a', 'b'], [a, b], [c]), { ids: ['a', 'b', 'c'] })
+  assert.deepEqual(extendComparison(['a', 'b'], [a, b], [d, c]), { ids: ['a', 'b', 'd', 'c'] })
+})
+
+test('extendComparison skips types already compared, and duplicates in what is added', () => {
+  const a = col('a', [f('Title')]), b = col('b', [f('Title')]), c = col('c', [f('Body')])
+  assert.deepEqual(extendComparison(['a', 'b'], [a, b], [b, c, c]), { ids: ['a', 'b', 'c'] })
+  assert.deepEqual(extendComparison(['a', 'b'], [a, b], [a]), { ids: ['a', 'b'] })
+})
+
+test('extendComparison keeps a deleted card\'s id in place', () => {
+  const a = col('a', [f('Title')]), c = col('c', [f('Body')])
+  // 'b' was deleted: it is in the ids but has no column on the board
+  assert.deepEqual(extendComparison(['a', 'b'], [a], [c]), { ids: ['a', 'b', 'c'] })
+})
+
+test('extendComparison refuses an add past MAX_COMPARE_FIELDS and allows one that reaches it', () => {
+  const many = (id: string, count: number) => col(id, Array.from({ length: count }, (_, i) => f(`${id}${i}`)))
+  const a = many('a', 200), b = many('b', 200)
+  assert.deepEqual(extendComparison(['a', 'b'], [a, b], [many('c', MAX_COMPARE_FIELDS - 400)]), { ids: ['a', 'b', 'c'] })
+  assert.deepEqual(extendComparison(['a', 'b'], [a, b], [many('c', MAX_COMPARE_FIELDS - 399)]), { tooLarge: MAX_COMPARE_FIELDS + 1 })
+  // Nothing new to add is never refused, whatever the size
+  assert.deepEqual(extendComparison(['a', 'b'], [many('a', 400), many('b', 400)], [a]), { ids: ['a', 'b'] })
 })

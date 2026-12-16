@@ -31,6 +31,23 @@ export function compareManyOrRefuse(columns: TypeColumn[]): ManyComparison | { t
   return fieldCount > MAX_COMPARE_FIELDS ? { tooLarge: fieldCount } : compareManyTypes(columns)
 }
 
+/**
+ * The compared ids with `adding` appended on the right, in order, skipping any
+ * already compared; or, when that would take the columns still on the board
+ * past MAX_COMPARE_FIELDS, the field count it would reach. `ids` may name a
+ * deleted card, which keeps its place so undoing the delete brings it back.
+ */
+export function extendComparison(
+  ids: string[],
+  columns: TypeColumn[],
+  adding: TypeColumn[]
+): { ids: string[] } | { tooLarge: number } {
+  const fresh = adding.filter((c, i) => !ids.includes(c.id) && adding.findIndex((d) => d.id === c.id) === i)
+  const fieldCount = [...columns, ...fresh].reduce((n, c) => n + c.fields.length, 0)
+  if (fresh.length && fieldCount > MAX_COMPARE_FIELDS) return { tooLarge: fieldCount }
+  return { ids: [...ids, ...fresh.map((c) => c.id)] }
+}
+
 export interface TypeColumn {
   id: string
   label: string
