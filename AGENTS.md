@@ -67,7 +67,7 @@ ahead of review; PR descriptions from that period say so.
   script; the workflow picks it up.
 - **Name the commit, the base and the tree.** Every verification, review and
   QA report says which commit it ran on, what it was based on, and whether that
-  was a clean clone of the PR tip or a workspace with other branches applied.
+  was a clean clone of the PR tip or a shared workspace.
   Run the gates on the exact commit you push, after the last edit, and quote
   that run. A stacked PR's GitHub base is its actual parent branch.
 - **Independent checks.** Code Review and QA run in parallel on the same
@@ -80,11 +80,11 @@ ahead of review; PR descriptions from that period say so.
   merge, from a "What to try" list in the PR body. Bug fixes and refactors skip
   this step.
 - **Joe approves every merge** directly, in the developer's own session, even
-  when relayed. Land stacks bottom-up with `but land`. GitHub refuses
-  `gh pr merge` on GitButler-registered stacks and shows the stacked PRs as
-  CLOSED once their base branch is deleted (developer-confirmed), so leave a
-  comment pointing at the commits on main. Production deploys from pushes to
-  main through the Vercel git integration, never from the CLI.
+  when relayed. Land stacks bottom-up by fast-forwarding main to the
+  reviewed tip: no squash, no rebase, so main carries the reviewed shas. Just
+  before each push, retarget the stacked PR's base to main, so GitHub marks it
+  MERGED. Production deploys from pushes to main through the Vercel git
+  integration, never from the CLI.
 - **Report to all role sessions** after landing: main sha, deployment, gates.
 
 <!-- BEGIN:nextjs-agent-upgrade -->

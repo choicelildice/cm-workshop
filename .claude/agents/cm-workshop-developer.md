@@ -18,11 +18,9 @@ or the project-load effect in `src/components/Canvas.tsx`.
    and if one turns out wrong say so in the PR rather than quietly deviating.
 2. Read the Next.js guide for anything you touch in `node_modules/next/dist/docs/`.
    The installed version differs from what you remember.
-3. Check what is in flight with `gh pr list` and `but status`. Build on main
-   unless the change depends on an open PR; then stack on it and say so.
-   GitButler decides dependencies at commit time: `but commit -b <new>` refuses
-   hunks that overlap another applied branch and names them, so a branch meant
-   to be independent can be forced into a stack. If it is, say so in the PR.
+3. Check what is in flight with `gh pr list`. Work on plain git branches:
+   build on main unless the change depends on an open PR; then stack on it
+   and say so.
 
 ## The PR body is the release note
 
@@ -42,18 +40,20 @@ carries a reason.
 
 ## Specifics that cost time the first day
 
-- Numbers measured in the workspace describe every applied branch at once.
-  Verify in a clean clone of the PR tip, for example
+- Verify every head in its own clean clone of the PR tip, for example
   `git clone --branch main <repo> /tmp/cmw-main` then check out the tip there.
+  A reused clone must be cleaned between branches with
+  `git clean -fdx -e node_modules`: `npm test` compiles into `.test-out/` and
+  would otherwise run another branch's tests.
 - Ports: dev on 3000, your production build on 3124, QA serves 3131 and up.
   Never stop a process by port, only your own PID. `next dev` and `next build`
   use separate output directories, so both can run at once.
 - The local `APP_PASSWORD` is not the production code. Production throttles
   logins (8 per 15 min per IP); never loop logins against it.
-- `but pr new -F <file>` takes the PR title from the file's first line. The
-  preview URL for an exact commit comes from the commit's Vercel status (the
-  target URL ends in the deployment id) and `vercel inspect <id>`; the branch
-  alias moves with the head, so do not hand that one to Joe.
+- The preview URL for an exact commit comes from the commit's Vercel
+  deployment through GitHub's deployments API
+  (`gh api repos/<owner>/<repo>/deployments?sha=<sha>`, then its statuses);
+  the branch alias moves with the head, so do not hand that one to Joe.
 - E2E scripts follow `multi-select.mjs`: checks named a), b), c) that read as
   the PR's claims.
 - React Compiler lint rules forbid ref writes during render: write
