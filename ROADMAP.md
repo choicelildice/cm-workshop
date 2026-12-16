@@ -104,8 +104,8 @@ sits on the selection toolbar or on a small visible control.
   make room for that, panning moved off the left button: scroll moves the
   board, pinch or ⌘-scroll zooms, and Space+drag, right-drag or middle-drag
   pan freely for a mouse without a trackpad. Shift-drag still selects.
-  Select anything and a toolbar floats above it: Compare when exactly two
-  content types are selected (the same panel Cmd-click opens), Set kind and
+  Select anything and a toolbar floats above it: Compare when two or more
+  content types are selected (it opens the comparison matrix), Set kind and
   Duplicate for any content types, Delete for anything; batch actions are
   one undo step. The header's hover icons stay for now; once the toolbar
   has been lived with, they can thin out to rename and emoji. Anyone who already took the tour sees a
@@ -131,8 +131,7 @@ sits on the selection toolbar or on a small visible control.
   work unchanged for anyone who never opens the new picker (Oct 2026)
 
 - Trace incoming references: a plain click on a card's header shows
-  everything that points AT it (Cmd/Ctrl-click still compares, double-click
-  still renames). The opposite question from the existing field trace,
+  everything that points AT it (double-click still renames). The opposite question from the existing field trace,
   which only ever shows what one field points TO. Mutually exclusive with
   outgoing trace and compare, same rule already used between those two
   (Oct 2026)

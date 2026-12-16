@@ -12,7 +12,7 @@
  *   c) Escape closes it; a click on empty canvas closes it too
  *   d) two selected types open the same matrix: two columns, "In both" and
  *      "In one only" bands, a headline counting each side, the same
- *      required-only wording; Cmd-click on two headers compares nothing
+ *      required-only wording (Cmd-click on a header is covered in multi-select f)
  *   e) a fuzzy match is marked ≈ with a tooltip, a type disagreement says
  *      what differs inline and spells it out per type in the tooltip; types
  *      with the same fields are named together once
@@ -130,12 +130,6 @@ const summary2 = await page.locator('[data-testid="compare-summary"]').textConte
 check('d) the headline counts each side', /^2 fields in both \(1 differing\), 4 only in Hero, 2 only in Landing Page\./.test(summary2 ?? ''), summary2)
 const differs2 = await page.locator('[data-testid="compare-differs"]').allTextContents()
 check('d) the required difference is worded as for three', differs2.length === 1 && differs2[0] === 'differs: required in Hero only', differs2)
-await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
-for (const id of ['hero', 'landing']) {
-  const h = await box(`${node(id)} div.rounded-t-lg`)
-  await page.keyboard.down('ControlOrMeta'); await page.mouse.click(h.x + h.width / 2, h.y + h.height / 2); await page.keyboard.up('ControlOrMeta'); await page.waitForTimeout(250)
-}
-check('d) Cmd-click on two headers compares nothing', (await page.locator(MATRIX).count()) === 0)
 await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
 
 // e)

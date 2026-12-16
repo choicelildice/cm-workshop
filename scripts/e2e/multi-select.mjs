@@ -10,8 +10,8 @@
  *   c) Shift-click on a selected card removes it, and its ring goes
  *   d) dragging one selected card moves the whole selection; unselected
  *      cards stay put
- *   e) a plain header click still traces, f) Cmd-click on a header starts
- *      no trace and no comparison
+ *   e) a plain header click still traces, f) Cmd-click on a header selects
+ *      the card and starts no trace and no comparison
  *   g) a box over a card and a sticky selects both, Backspace deletes them
  *      in one go, undo brings both back
  *   h) a plain drag over empty canvas selects nothing and does not pan;
@@ -117,7 +117,8 @@ await page.keyboard.press('Escape')
 // f) cmd-click header neither traces nor compares
 await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
 await page.keyboard.down('ControlOrMeta'); await page.mouse.click(b2.x + b2.width / 2, b2.y + 12); await page.keyboard.up('ControlOrMeta'); await page.waitForTimeout(300)
-check('f) cmd-click on a header starts no trace and no comparison', (await page.locator('[title*="stop tracing"]').count()) === 0 && (await page.locator('[data-testid="compare-matrix"]').count()) === 0)
+check('f) cmd-click on a header selects the card', JSON.stringify(await selectedIds()) === '["c2"]', await selectedIds())
+check('f) ...and starts no trace and no comparison', (await page.locator('[title*="stop tracing"]').count()) === 0 && (await page.locator('[data-testid="compare-matrix"]').count()) === 0)
 await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
 
 // g) box over Gamma + sticky, Backspace deletes both, undo restores
