@@ -120,6 +120,7 @@ const STICKY_SIZE = 200
 const MULTI_SELECT_KEYS = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
   ? ['Shift', 'Meta']
   : ['Shift', 'Meta', 'Control']
+/** A click that adds to the selection, by the same keys React Flow tests for multi-select. */
 const isAddClick = (e: React.MouseEvent) => e.shiftKey || e.metaKey || (e.ctrlKey && MULTI_SELECT_KEYS.includes('Control'))
 
 /** React Flow's own chrome stays clickable while placing. */
@@ -326,6 +327,32 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
    */
   const [compareIds, setCompareIds] = useState<string[]>([])
   const clearCompare = useCallback(() => setCompareIds([]), [])
+
+  // The matrix, derived from live node data so an edit to a card while the
+  // panel is open shows at once, but only recomputed when the compared
+  // columns' content changes: `nodes` changes on every drag frame, and the
+  // grouping is not free. The columns travel as a JSON string so the memo's
+  // key is also its input.
+  const compareColumnsJson = compareIds.length >= 2
+    ? JSON.stringify(
+        compareIds.flatMap((id) => {
+          const node = nodes.find((n) => n.id === id)
+          if (!node || node.type !== 'contentType') return []
+          const d = node.data as unknown as ContentTypeNodeData
+          return [{ id, label: d.label, fields: d.fields }]
+        })
+      )
+    : ''
+  const compareMany = useMemo(() => {
+    if (!compareColumnsJson) return null
+    const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
+    return columns.length >= 2 ? compareManyOrRefuse(columns) : null
+  }, [compareColumnsJson])
+  // A comparison can outlive its matrix: a deleted card keeps its id so undo
+  // brings its column back. Shown means the matrix or its too-large notice is
+  // up; open means the matrix itself, which is what an add or a badge needs.
+  const compareShown = compareMany !== null
+  const compareOpen = compareMany !== null && !('tooLarge' in compareMany)
 
   /**
    * The content type whose INCOMING references are being traced — the
@@ -1896,7 +1923,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     function onKeyDown(e: KeyboardEvent) {
       const dir = STEP[e.key]
       if (!dir || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
-      if (sewing || placement || addFieldTarget || pendingDelete || compareIds.length > 0) return
+      if (sewing || placement || addFieldTarget || pendingDelete || compareShown) return
       if (document.querySelector('.fixed.inset-0')) return
       const t = e.target as HTMLElement | null
       if (t && t !== document.body && !(t.classList.contains('react-flow') || t.classList.contains('react-flow__pane'))) return
@@ -1911,7 +1938,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sewing, placement, addFieldTarget, pendingDelete, compareIds.length, recordNudge, setNodes])
+  }, [sewing, placement, addFieldTarget, pendingDelete, compareShown, recordNudge, setNodes])
 
   // Flush on tab close. Saves are debounced 400ms, so a change made just
   // before closing would otherwise never reach storage.
@@ -2259,7 +2286,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // just deselected it.
   const onNodeClick = useCallback((e: React.MouseEvent, clicked: Node) => {
     if (isAddClick(e)) {
-      if (compareIds.length < 2 || clicked.type !== 'contentType' || compareIds.includes(clicked.id)) return
+      if (!compareShown || clicked.type !== 'contentType' || compareIds.includes(clicked.id)) return
       if (addToCompare([clicked.id])) {
         setNodes((nds) => nds.map((n) => (n.id === clicked.id && !n.selected ? { ...n, selected: true } : n)))
       }
@@ -2269,7 +2296,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       ? nds.map((n) => (!!n.selected === (n.id === clicked.id) ? n : { ...n, selected: n.id === clicked.id }))
       : nds))
     setEdges((eds) => (eds.some((ed) => ed.selected) ? eds.map((ed) => (ed.selected ? { ...ed, selected: false } : ed)) : eds))
-  }, [compareIds, addToCompare, setNodes, setEdges])
+  }, [compareShown, compareIds, addToCompare, setNodes, setEdges])
 
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
@@ -2285,32 +2312,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }
   }
 
-  // The matrix, derived from live node data so an edit to a card while the
-  // panel is open shows at once, but only recomputed when the compared
-  // columns' content changes: `nodes` changes on every drag frame, and the
-  // grouping is not free. The columns travel as a JSON string so the memo's
-  // key is also its input.
-  const compareColumnsJson = compareIds.length >= 2
-    ? JSON.stringify(
-        compareIds.flatMap((id) => {
-          const node = nodes.find((n) => n.id === id)
-          if (!node || node.type !== 'contentType') return []
-          const d = node.data as unknown as ContentTypeNodeData
-          return [{ id, label: d.label, fields: d.fields }]
-        })
-      )
-    : ''
-  const compareMany = useMemo(() => {
-    if (!compareColumnsJson) return null
-    const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
-    return columns.length >= 2 ? compareManyOrRefuse(columns) : null
-  }, [compareColumnsJson])
   // Each compared card's column number, for its header badge. Display only:
   // set on the render copy below, never on `nodes`.
-  const compareColumn = new Map<string, number>(
-    compareMany && !('tooLarge' in compareMany) ? compareMany.columns.map((c, i) => [c.id, i + 1]) : []
-  )
-  const addableToCompare = compareIds.length >= 2 ? selectedTypeIds.filter((id) => !compareIds.includes(id)) : []
+  const compareColumn = new Map<string, number>(compareOpen ? compareMany.columns.map((c, i) => [c.id, i + 1]) : [])
+  const addableToCompare = compareOpen ? selectedTypeIds.filter((id) => !compareIds.includes(id)) : []
 
   const displayNodes = nodes.map((n) => {
     const dimmed = effectiveDimmedNodeIds?.has(n.id)
@@ -2342,7 +2347,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       },
     }
   })
-
 
   return (
     <div
