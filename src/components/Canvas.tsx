@@ -112,6 +112,9 @@ type PlacementData =
 /** Canvas-space size of a freshly placed sticky; the ghost scales this by zoom. */
 const STICKY_SIZE = 200
 
+/** Held during a click, any of these adds the card to the selection or removes it, as in Miro. */
+const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control']
+
 /** React Flow's own chrome stays clickable while placing. */
 const OVERLAY_SELECTOR = '.react-flow__controls, .react-flow__minimap, .react-flow__attribution'
 
@@ -845,9 +848,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       onSetTypeEmoji: handleSetTypeEmoji,
       onDeleteType: handleDeleteType,
       onDuplicateType: handleDuplicateType,
-      onTraceIncoming: handleTraceIncoming,
     }),
-    [clipboard, kinds, handleAddField, handleDeleteField, handleCopyField, handlePasteField, handleDropField, handleReorderField, handleUpdateField, handleTraceField, handleRenameType, handleSetTypeKind, handleSetTypeEmoji, handleDeleteType, handleDuplicateType, handleTraceIncoming]
+    [clipboard, kinds, handleAddField, handleDeleteField, handleCopyField, handlePasteField, handleDropField, handleReorderField, handleUpdateField, handleTraceField, handleRenameType, handleSetTypeKind, handleSetTypeEmoji, handleDeleteType, handleDuplicateType]
   )
   // Latest-value refs are written in a layout effect rather than during render
   // (the React Compiler rules forbid the latter); a layout effect still runs
@@ -1551,7 +1553,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           const {
             onAddField, onDeleteField, onCopyField, onPasteField, onDropField,
             onReorderField, onUpdateField, onTraceField, onRenameType, onSetTypeKind,
-            onSetTypeEmoji, onDeleteType, onDuplicateType, onTraceIncoming,
+            onSetTypeEmoji, onDeleteType, onDuplicateType,
             hasClipboard, kinds: _kinds,
             // Transient UI state: never persisted. It only ever exists on the
             // render-time copy, but strip it so a future change can't leak it.
@@ -2219,6 +2221,17 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }))
   }, [applyBox, endBox, setEdges])
 
+  // A plain click on one card of a multi-selection narrows the selection to
+  // it, as React Flow leaves an already-selected card's selection alone. A
+  // drag ends without a click, so a group drag keeps the group.
+  const onNodeClick = useCallback((e: React.MouseEvent, clicked: Node) => {
+    if (e.shiftKey || e.metaKey || e.ctrlKey) return
+    setNodes((nds) => (nds.some((n) => n.selected && n.id !== clicked.id)
+      ? nds.map((n) => (!!n.selected === (n.id === clicked.id) ? n : { ...n, selected: n.id === clicked.id }))
+      : nds))
+    setEdges((eds) => (eds.some((ed) => ed.selected) ? eds.map((ed) => (ed.selected ? { ...ed, selected: false } : ed)) : eds))
+  }, [setNodes, setEdges])
+
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
   const selectedImageIds: string[] = []
@@ -2302,6 +2315,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onPaneClick={clearHighlights}
+        onNodeClick={onNodeClick}
         onSelectionStart={onSelectionStart}
         onSelectionEnd={onSelectionEnd}
         nodeTypes={nodeTypes}
@@ -2326,13 +2340,13 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
            the press, but the props say so explicitly.
            A card only has to touch the box to be taken, not sit wholly
            inside it, so a loose box around tall cards still catches them.
-           Shift is the add-to-selection click. */
+           Shift, Cmd or Ctrl adds a card to the selection or removes it. */
         panOnDrag={isPlacing ? false : [1, 2]}
         selectionOnDrag={!isPlacing}
         panOnScroll
         zoomOnScroll={false}
         selectionMode={SelectionMode.Partial}
-        multiSelectionKeyCode="Shift"
+        multiSelectionKeyCode={MULTI_SELECT_KEYS}
         /* No invisible 20px hit band around each edge: on a dense model those
            bands overlap and swallow the drag used to pan the board. Edges stay
            clickable via their visible stroke (see globals.css). */
@@ -2349,6 +2363,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             sewnIds={selectedSewnIds}
             kinds={kinds}
             onCompare={compareTypes}
+            referencedById={incomingTraceId}
+            onReferencedBy={handleTraceIncoming}
             onSetKind={setKindForTypes}
             onDuplicate={duplicateTypes}
             onDelete={deleteSelection}

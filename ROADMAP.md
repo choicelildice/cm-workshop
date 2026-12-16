@@ -13,16 +13,12 @@ Card interactions follow the UX Designer's "select first, then act" model
 a click on a card selects it, a press-drag moves it, and every other action
 sits on the selection toolbar or on a small visible control.
 
-- **One click model.** A plain click anywhere on a card only selects it;
-  Shift or Cmd/Ctrl adds. The → arrow on a reference row traces that field
-  (Shift-click adds a second), and the incoming trace moves to the toolbar
-  as "Referenced by". Tour copy and a one-time notice explain the change.
 - **Focus.** For boards too large to read as a whole: the selection is the
   picker (box, Shift-click or Find), then Focus in the toolbar fades
   everything else with the trace dimming. It is a view, not a highlight, so
   Esc and empty-canvas clicks leave it on; a banner ("Focused on 6 of 24
   types · Add selected · Show all") ends it. Faded cards stay selectable.
-  Session-only, cleared on reload. Needs the one click model.
+  Session-only, cleared on reload.
 - **Field validation beyond the three checkboxes.** Today a field only
   carries required / array / localized. Contentful's CMA supports far more
   (regex pattern, size/range limits, enum lists, unique, asset constraints,
@@ -36,6 +32,13 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- One click model: a click anywhere on a card selects it, whatever the
+  field, and Shift, Cmd or Ctrl adds or removes it; a click on one card of
+  a selection narrows to it. Tracing a field is the → on its row
+  (Shift-click another → to compare), what references a type is
+  "Referenced by" in the toolbar, and a header click no longer dims the
+  board. The connect dot takes a press 3px outside it. The tour says so,
+  and anyone past it sees a one-time notice (Dec 2026)
 - Reorder fields by the grip: hover a field and drag the ⋮⋮ at its left
   edge. It works the same slow or fast, at any zoom and with touch; the
   other fields slide apart to show where it will land, Esc cancels, and

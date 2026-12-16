@@ -54,6 +54,7 @@ async function seed(page) {
     localStorage.setItem('cm-workshop-current', 'grip')
     localStorage.setItem('cm-workshop-tour-seen', '1')
     localStorage.setItem('cm-workshop-nav-hint-seen', '1')
+    localStorage.setItem('cm-workshop-cards-hint-seen', '1')
   })
   await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
 }
@@ -221,7 +222,7 @@ check('l) the touch context reports a touchscreen', await tp.evaluate(() => navi
   await tp.touchscreen.tap(name.x + name.width / 2, name.y + name.height / 2); await tp.waitForTimeout(300)
   check('l) a tap on a row selects its card', same(await selectedIds(tp), ['post']), await selectedIds(tp))
   // A tap also fires compatibility mouse events, so this shows the grip is visible after a tap, not that it is visible without any hover
-check('l) ...and the tapped card shows the grip', (await gripOpacity()) > 0, await gripOpacity())
+  check('l) ...and the tapped card shows the grip', (await gripOpacity()) > 0, await gripOpacity())
   const gb = await titleRow.locator('[data-grip]').boundingBox()
   const g = { x: gb.x + gb.width / 2, y: gb.y + gb.height / 2 }
   check('l) the grip is clear of the field library', await tp.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-grip]'), g))

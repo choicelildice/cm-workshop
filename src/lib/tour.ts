@@ -50,7 +50,8 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'canvas',
     title: 'Edit anything in place',
     body:
-      'Double-click a field to rename it or change its type. Drag a field’s ⋮⋮ grip to reorder it. ' +
+      'Drag a card anywhere to move it, or use a field’s ⋮⋮ grip to reorder the field. ' +
+      'Double-click a name to rename it, or a field to change its type. ' +
       'Drag from a Reference field’s green dot to another card to draw a relationship, ' +
       'which becomes a real validation on export. Drag a box around several cards to move ' +
       'or delete them together; Shift-click adds one more. Scroll to move around the ' +
@@ -61,9 +62,9 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'canvas',
     title: 'Follow the references',
     body:
-      'Click any Reference field to light up where it points and fade everything else. ' +
-      '\u2318-click a second one to compare them: anything both reference is called out, ' +
-      'which is how you spot types doing overlapping jobs. Click a card\u2019s header instead ' +
+      'Click \u2192 on a Reference field to light up where it points and fade everything else. ' +
+      'Shift-click another \u2192 to compare them: anything both reference is called out, ' +
+      'which is how you spot types doing overlapping jobs. Select a card and choose Referenced by ' +
       'to flip the question: what references this type, not what it references.',
     placement: 'top',
   },
@@ -146,9 +147,10 @@ export function markTourSeen(): void {
   } catch {
     // ignore
   }
-  // The tour already teaches drag-to-select, so the notice about the change
-  // is for people who learned the board before it, never for a fresh user.
+  // The tour already teaches what each notice announces, so the notices are
+  // for people who learned the board before it, never for a fresh user.
   markNavHintSeen()
+  markCardsHintSeen()
 }
 
 /**
@@ -169,6 +171,29 @@ export function hasSeenNavHint(): boolean {
 export function markNavHintSeen(): void {
   try {
     localStorage.setItem(NAV_HINT_KEY, '1')
+  } catch {
+    // Unavailable: the hint shows again next time, which is harmless
+  }
+}
+
+/**
+ * One-time notice for people who learned cards before select-first: a click
+ * on a header or a reference row used to start a trace, and a drag on a row
+ * used to reorder it. Shown, like the navigation notice, only past the tour.
+ */
+const CARDS_HINT_KEY = 'cm-workshop-cards-hint-seen'
+
+export function hasSeenCardsHint(): boolean {
+  try {
+    return localStorage.getItem(CARDS_HINT_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+export function markCardsHintSeen(): void {
+  try {
+    localStorage.setItem(CARDS_HINT_KEY, '1')
   } catch {
     // Unavailable: the hint shows again next time, which is harmless
   }

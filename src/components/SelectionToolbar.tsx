@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { NodeToolbar, Position } from '@xyflow/react'
-import { Columns2, Copy, Palette, Trash2, GalleryVertical, Scissors } from 'lucide-react'
+import { ArrowLeftToLine, Columns2, Copy, Palette, Trash2, GalleryVertical, Scissors } from 'lucide-react'
 import type { ContentTypeKind, KindDef } from '@/lib/field-type-meta'
 
 interface Props {
@@ -17,6 +17,10 @@ interface Props {
   kinds: KindDef[]
   /** Two or more types open the comparison matrix. */
   onCompare: (typeIds: string[]) => void
+  /** The type whose incoming references are being shown, if any. */
+  referencedById: string | null
+  /** For exactly one type: show (or stop showing) everything that references it. */
+  onReferencedBy: (typeId: string) => void
   onSetKind: (ids: string[], kind?: ContentTypeKind) => void
   onDuplicate: (ids: string[]) => void
   onDelete: () => void
@@ -28,15 +32,14 @@ interface Props {
 
 /**
  * What you can do with a selection, floating above it, Miro-style. Shown for
- * anything selected, one card included: a card's header still carries these
- * actions on hover, but the toolbar is the first place a new user sees them.
- * It appears on a plain header click too, since that selects the card while
- * it traces; that is how Miro behaves and it keeps one rule for any count.
+ * anything selected, one card included: a card's header still carries some of
+ * these actions on hover, but the toolbar is the first place a new user sees
+ * them, and the only place for Referenced by and Compare.
  *
  * React Flow's NodeToolbar positions over the union of the nodes and stays
  * screen-sized while the board zooms.
  */
-export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, kinds, onCompare, onSetKind, onDuplicate, onDelete, onSew, onUnsew }: Props) {
+export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, kinds, onCompare, referencedById, onReferencedBy, onSetKind, onDuplicate, onDelete, onSew, onUnsew }: Props) {
   // Canvas keys this component on the selection, so the menu state starts
   // closed for every new selection without any bookkeeping here.
   const [kindOpen, setKindOpen] = useState(false)
@@ -54,6 +57,16 @@ export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, 
       data-testid="selection-toolbar"
     >
       <div className="relative flex items-center gap-0.5 bg-white border border-gray-200 rounded-lg shadow-xl px-1 py-0.5">
+        {typeIds.length === 1 && (
+          <button
+            className={`${button} ${referencedById === typeIds[0] ? 'bg-blue-50 text-blue-700' : ''}`}
+            onClick={() => onReferencedBy(typeIds[0])}
+            aria-pressed={referencedById === typeIds[0]}
+            title="Show every content type that references this one"
+          >
+            <ArrowLeftToLine size={13} /> Referenced by
+          </button>
+        )}
         {typeIds.length >= 2 && (
           <button className={button} onClick={() => onCompare(typeIds)} title={`Compare these ${typeIds.length} content types side by side`}>
             <Columns2 size={13} /> Compare

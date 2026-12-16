@@ -48,6 +48,7 @@ await page.evaluate(() => {
   localStorage.setItem('cm-workshop-current', 'live')
   localStorage.setItem('cm-workshop-tour-seen', '1')
   localStorage.setItem('cm-workshop-nav-hint-seen', '1')
+  localStorage.setItem('cm-workshop-cards-hint-seen', '1')
 })
 await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
 

@@ -11,7 +11,7 @@ import KindSettingsModal from '@/components/KindSettingsModal'
 import { ensureCurrentProject, setCurrentProjectId, findProjectByName, createProjectWithData, snapshotBeforeUpgrade, STORAGE_VERSION, STORAGE_FAILED_EVENT, type StorageFailedDetail } from '@/lib/projects'
 import SaveStatusBanner from '@/components/SaveStatusBanner'
 import { loadKinds } from '@/lib/kind-config'
-import { hasSeenTour, hasSeenNavHint, markNavHintSeen } from '@/lib/tour'
+import { hasSeenTour, hasSeenNavHint, markNavHintSeen, hasSeenCardsHint, markCardsHintSeen } from '@/lib/tour'
 import { buildSampleModel, SAMPLE_PROJECT_NAME } from '@/lib/sample-model'
 import ShareModal from '@/components/ShareModal'
 import ShareOpenPrompt from '@/components/ShareOpenPrompt'
@@ -61,6 +61,8 @@ export default function WorkshopApp() {
   const [errorToast, setErrorToast] = useState<string | null>(null)
   const [navHint, setNavHint] = useState(false)
   const dismissNavHint = useCallback(() => { markNavHintSeen(); setNavHint(false) }, [])
+  const [cardsHint, setCardsHint] = useState(false)
+  const dismissCardsHint = useCallback(() => { markCardsHintSeen(); setCardsHint(false) }, [])
   const [incoming, setIncoming] = useState<SharePayload | null>(null)
   const [arrangeNote, setArrangeNote] = useState<
     | { mode: 'reference'; cycles: string[][]; orphans: number }
@@ -109,10 +111,11 @@ export default function WorkshopApp() {
     readShareFromUrl().then((encoded) => {
       if (!encoded) {
         // First visit only; the Help button reopens it afterwards. Anyone
-        // past the tour learned drag-to-pan, so they get the one-line notice
-        // that it now selects instead.
+        // past the tour gets each one-line notice of a changed gesture, one
+        // per load, oldest first.
         if (!hasSeenTour()) setShowTour(true)
         else if (!hasSeenNavHint()) setNavHint(true)
+        else if (!hasSeenCardsHint()) setCardsHint(true)
         return
       }
       decodeShare(encoded).then(setIncoming).catch(failShare)
@@ -694,6 +697,20 @@ export default function WorkshopApp() {
             drag to select, pinch or ⌘-scroll to zoom. Hold Space and drag to pan.
           </span>
           <button className="text-blue-400 hover:text-blue-700 mt-0.5" onClick={dismissNavHint} title="Got it">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+      {cardsHint && !showTour && (
+        <div
+          role="status"
+          className="flex items-start gap-3 max-w-sm bg-blue-50 border border-blue-200 text-blue-900 text-sm rounded-lg px-3 py-2 shadow-lg"
+        >
+          <span>
+            <span className="font-semibold">Cards changed.</span> Drag a card anywhere to move it, or use ⋮⋮ to
+            reorder fields. Click → on a reference field to trace it. <em>Referenced by</em> is in the toolbar.
+          </span>
+          <button className="text-blue-400 hover:text-blue-700 mt-0.5" onClick={dismissCardsHint} title="Got it">
             <X size={13} />
           </button>
         </div>

@@ -10,8 +10,9 @@
  *   c) Shift-click on a selected card removes it, and its ring goes
  *   d) dragging one selected card moves the whole selection; unselected
  *      cards stay put
- *   e) a plain header click still traces, f) Cmd-click on a header selects
- *      the card and starts no trace and no comparison
+ *   e) a plain header click selects only that card and starts no trace,
+ *   f) Cmd-click on a header selects the card and starts no trace and no
+ *      comparison
  *   g) a box over a card and a sticky selects both, Backspace deletes them
  *      in one go, undo brings both back
  *   h) a plain drag over empty canvas selects nothing and does not pan;
@@ -59,6 +60,8 @@ await page.evaluate(() => {
   ], edges: [] }))
   localStorage.setItem('cm-workshop-current', id)
   localStorage.setItem('cm-workshop-tour-seen', '1')
+  // Only the navigation notice is under test here; the cards notice would follow it on reload
+  localStorage.setItem('cm-workshop-cards-hint-seen', '1')
 })
 await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1200)
 const box = async (sel) => page.locator(sel).first().boundingBox()
@@ -95,7 +98,7 @@ check('a) selected card shows a ring', (await ring('c1')).includes('rgba(23, 115
 let g = await box(node('c3'))
 await page.keyboard.down('Shift'); await page.mouse.click(g.x + g.width / 2, g.y + 12); await page.keyboard.up('Shift'); await page.waitForTimeout(300)
 check('b) shift-click adds a third card', JSON.stringify(await selectedIds()) === '["c1","c2","c3"]', await selectedIds())
-check('b) shift-click did not start a trace', (await page.locator('[title*="stop tracing"]').count()) === 0)
+check('b) shift-click did not start a trace', (await page.locator('text=References to').count()) === 0)
 
 // c) shift-click Beta again removes it
 await page.keyboard.down('Shift'); await page.mouse.click(b.x + b.width / 2, b.y + 12); await page.keyboard.up('Shift'); await page.waitForTimeout(300)
@@ -109,16 +112,17 @@ const a2 = await box(node('c1')), g2 = await box(node('c3')), b2 = await box(nod
 check('d) selected cards move together', Math.abs((a2.x - a.x) - (g2.x - g.x)) < 1 && Math.abs((a2.y - a.y) - (g2.y - g.y)) < 1 && a2.x - a.x > 50, { a: a2.x - a.x, g: g2.x - g.x })
 check('d) unselected card stays put', Math.abs(b2.x - b.x) < 1 && Math.abs(b2.y - b.y) < 1)
 
-// e) plain click on a header still traces, and single-selects
+// e) plain click on a header single-selects, and traces nothing
 await page.mouse.click(b2.x + b2.width / 2, b2.y + 12); await page.waitForTimeout(300)
-check('e) plain header click still traces', (await page.locator('[title*="stop tracing"]').count()) === 1)
+check('e) plain header click selects only that card', JSON.stringify(await selectedIds()) === '["c2"]', await selectedIds())
+check('e) ...and starts no trace', (await page.locator('text=References to').count()) === 0)
 await page.keyboard.press('Escape')
 
 // f) cmd-click header neither traces nor compares
 await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
 await page.keyboard.down('ControlOrMeta'); await page.mouse.click(b2.x + b2.width / 2, b2.y + 12); await page.keyboard.up('ControlOrMeta'); await page.waitForTimeout(300)
 check('f) cmd-click on a header selects the card', JSON.stringify(await selectedIds()) === '["c2"]', await selectedIds())
-check('f) ...and starts no trace and no comparison', (await page.locator('[title*="stop tracing"]').count()) === 0 && (await page.locator('[data-testid="compare-matrix"]').count()) === 0)
+check('f) ...and starts no trace and no comparison', (await page.locator('text=References to').count()) === 0 && (await page.locator('[data-testid="compare-matrix"]').count()) === 0)
 await page.keyboard.press('Escape'); await page.mouse.click(empty.x, empty.y); await page.waitForTimeout(200)
 
 // g) box over Gamma + sticky, Backspace deletes both, undo restores
@@ -170,8 +174,7 @@ check('i) notice stays away after reload', (await page.locator(HINT).count()) ==
 // j) the selection toolbar
 const TOOLBAR = '[data-testid="selection-toolbar"]'
 const tb = (label) => page.locator(`${TOOLBAR} button:has-text("${label}")`)
-// A plain header click selects the card (and starts a trace); Escape then
-// clears both, so the toolbar is checked before it.
+// A plain header click selects the card; Escape then clears the selection.
 a = await box(node('c1')); await page.mouse.click(a.x + a.width / 2, a.y + 12); await page.waitForTimeout(200)
 check('j) toolbar shows for a single selected card', await page.locator(TOOLBAR).isVisible())
 check('j) ...without Compare, which needs two content types', (await tb('Compare').count()) === 0)

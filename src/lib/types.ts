@@ -45,9 +45,9 @@ export interface ContentTypeNodeData {
   onReorderField: (nodeId: string, fieldId: string, toIndex: number) => void
   onUpdateField: (nodeId: string, fieldId: string, patch: Partial<Omit<ContentField, 'id'>>) => void
   /**
-   * Clicking a reference field traces its arrows; clicking again clears it.
-   * `additive` (Cmd/Ctrl-click) adds to the selection instead of replacing it,
-   * so several fields can be compared at once.
+   * A click on a reference field's → arrow traces it; clicking again clears
+   * it. `additive` (Shift, Cmd or Ctrl) adds it to the fields already traced,
+   * so several can be compared at once.
    */
   onTraceField: (nodeId: string, fieldId: string, additive: boolean) => void
   /** Field id -> trace colour, for the rows this card owns. */
@@ -67,13 +67,7 @@ export interface ContentTypeNodeData {
   onDuplicateType: (nodeId: string) => void
   /** True briefly after jumping here from the search box, to draw the eye. */
   isJumpTarget?: boolean
-  /**
-   * Click a card's header (no modifier) to see everything that references
-   * IT — the opposite question from onTraceField, which is always one
-   * field's outgoing arrows. Clicking the same card again clears it.
-   */
-  onTraceIncoming: (nodeId: string) => void
-  /** True on the one card whose incoming references are being traced. */
+  /** True on the one card whose incoming references are being traced (toolbar's Referenced by). */
   isIncomingTraceSubject?: boolean
   /** Set on a card that references the traced subject; the colour to outline it with. */
   incomingTraceSourceColor?: string

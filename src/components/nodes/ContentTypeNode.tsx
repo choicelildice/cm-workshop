@@ -63,28 +63,6 @@ function FieldRowInner({
   const editRef = useRef<HTMLInputElement>(null)
   const isLinkable = field.type === 'reference'
 
-  // A click that moved is a card drag, not a trace
-  const pressRef = useRef<{ x: number; y: number } | null>(null)
-
-  function handleMouseDown(e: React.MouseEvent) {
-    pressRef.current = { x: e.clientX, y: e.clientY }
-  }
-
-  function handleClick(e: React.MouseEvent) {
-    // Only reference fields have arrows to trace
-    if (!isLinkable) return
-    // Row buttons, the connect handle and the editor manage their own clicks
-    if ((e.target as HTMLElement).closest('button, input, [data-connect-zone], .react-flow__handle')) return
-
-    const from = pressRef.current
-    pressRef.current = null
-    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return
-
-    e.stopPropagation()
-    // Cmd/Ctrl-click adds to the selection rather than replacing it
-    onTrace(nodeId, field.id, e.metaKey || e.ctrlKey)
-  }
-
   // The draft only matters while editing, so it is seeded when editing starts
   function beginEdit() {
     setDraft(field.name)
@@ -213,8 +191,6 @@ function FieldRowInner({
     <div
       className="relative flex items-center gap-2 pl-5 pr-2 py-1 group"
       data-field-row
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onDoubleClick={(e) => { e.stopPropagation(); beginEdit() }}
@@ -229,13 +205,6 @@ function FieldRowInner({
         zIndex: lifted ? 5 : undefined,
         borderRadius: lifted ? 4 : undefined,
       }}
-      title={
-        isLinkable
-          ? traceColor
-            ? 'Click to stop tracing'
-            : 'Click to trace \u2022 \u2318-click to compare with another'
-          : undefined
-      }
     >
       {/* The only part of a row that reorders it; the rest of the row moves
           the card. touch-action keeps a touch drag from scrolling the page.
@@ -300,15 +269,25 @@ function FieldRowInner({
         <span
           data-connect-zone
           onDoubleClick={(e) => e.stopPropagation()}
-          className="nodrag nokey flex-shrink-0 flex items-center gap-0.5"
-          title="Drag to connect to another content type"
-          style={{ cursor: 'crosshair' }}
+          className="nodrag nokey flex-shrink-0 flex items-center"
         >
-          <ArrowRight size={10} className="text-teal-500 opacity-60 group-hover:opacity-100" />
+          {/* Traces this field; any modifier adds it to the fields already
+              traced. The click stops here, so it leaves the selection alone. */}
+          <button
+            data-trace-arrow
+            className="nodrag nokey flex items-center justify-center rounded p-0.5 hover:bg-teal-50"
+            style={{ color: traceColor ?? '#14b8a6' }}
+            onClick={(e) => { e.stopPropagation(); onTrace(nodeId, field.id, e.shiftKey || e.metaKey || e.ctrlKey) }}
+            aria-pressed={!!traceColor}
+            title={traceColor ? 'Stop showing where this points' : 'Show where this points · ⇧-click to add another'}
+          >
+            <ArrowRight size={10} className={traceColor ? undefined : 'opacity-60 group-hover:opacity-100'} />
+          </button>
           <Handle
             type="source"
             position={Position.Right}
             id={`field-${field.id}`}
+            title="Drag to connect to another content type"
             style={{
               width: 10,
               height: 10,
@@ -317,7 +296,11 @@ function FieldRowInner({
               right: -14,
               cursor: 'crosshair',
             }}
-          />
+          >
+            {/* A 16px press target around the 10px dot. It is a child of the
+                handle, so React Flow still measures arrows from the dot. */}
+            <span data-connect-ring aria-hidden className="absolute rounded-full" style={{ inset: -5 }} />
+          </Handle>
         </span>
       )}
     </div>
@@ -542,22 +525,6 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
         onMouseEnter={() => setHeaderHovered(true)}
         onMouseLeave={() => setHeaderHovered(false)}
         onDoubleClick={beginRename}
-        onClick={(e) => {
-          // A modifier click is a selection gesture, which React Flow handles
-          // on the node wrapper, so it must not also start a trace here. A
-          // plain click traces what references it — but
-          // e.detail === 1 excludes the second click of a double-click (which
-          // arrives as its own click event before the dblclick fires), so
-          // renaming doesn't also kick off, cancel, then leave a trace running
-          // from the same gesture.
-          if (e.shiftKey || e.metaKey || e.ctrlKey) return
-          if (e.detail === 1) data.onTraceIncoming(id)
-        }}
-        title={
-          data.isIncomingTraceSubject
-            ? 'Click to stop tracing references to this type'
-            : 'Click to trace what references this type · ⇧-click to select'
-        }
       >
         {data.emoji && (
           <button
