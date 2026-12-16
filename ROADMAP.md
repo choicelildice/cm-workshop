@@ -131,10 +131,10 @@ sits on the selection toolbar or on a small visible control.
   work unchanged for anyone who never opens the new picker (Oct 2026)
 
 - Trace incoming references: a plain click on a card's header shows
-  everything that points AT it (double-click still renames). The opposite question from the existing field trace,
-  which only ever shows what one field points TO. Mutually exclusive with
-  outgoing trace and compare, same rule already used between those two
-  (Oct 2026)
+  everything that points AT it (double-click still renames). The opposite
+  question from the existing field trace, which only ever shows what one
+  field points TO. Mutually exclusive with outgoing trace and compare, same
+  rule already used between those two (Oct 2026)
 - Fixed: sticky note text now shrinks almost all the way down to the
   note's minimum size, instead of getting stuck well before it (the
   font-size floor was reached before the note's own size floor); fixed:
