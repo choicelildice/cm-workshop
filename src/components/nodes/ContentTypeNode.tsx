@@ -526,6 +526,15 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
         onMouseLeave={() => setHeaderHovered(false)}
         onDoubleClick={beginRename}
       >
+        {data.compareColumn && (
+          <span
+            data-compare-badge
+            className="flex-shrink-0 mr-1 rounded bg-white px-1 text-[9px] font-bold leading-[14px] text-blue-700"
+            title={`Column ${data.compareColumn} in the comparison`}
+          >
+            {data.compareColumn}
+          </span>
+        )}
         {data.emoji && (
           <button
             className="nodrag flex-shrink-0 mr-1 leading-none"

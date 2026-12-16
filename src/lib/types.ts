@@ -71,6 +71,8 @@ export interface ContentTypeNodeData {
   isIncomingTraceSubject?: boolean
   /** Set on a card that references the traced subject; the colour to outline it with. */
   incomingTraceSourceColor?: string
+  /** The card's column in the open comparison, from 1; display only, never stored. */
+  compareColumn?: number
 }
 
 /** One original screenshot a sewn image was made from, enough to put it back. */

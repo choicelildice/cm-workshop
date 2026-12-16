@@ -17,7 +17,9 @@ sits on the selection toolbar or on a small visible control.
   picker (box, Shift-click or Find), then Focus in the toolbar fades
   everything else with the trace dimming. It is a view, not a highlight, so
   Esc and empty-canvas clicks leave it on; a banner ("Focused on 6 of 24
-  types · Add selected · Show all") ends it. Faded cards stay selectable.
+  types · Add selected · Show all") ends it. Faded cards stay selectable,
+  and a Cmd- or Shift-click on one joins it to the focus, as it adds a
+  column to an open comparison (`cm-workshop-design/selection-views`).
   Session-only, cleared on reload.
 - **Field validation beyond the three checkboxes.** Today a field only
   carries required / array / localized. Contentful's CMA supports far more
@@ -32,6 +34,14 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Add to a comparison while it is open: Cmd- or Shift-click another content
+  type and it joins as a column on the right, selected; "Add selected" in
+  the matrix adds a box-selected batch, a × takes a column out from three
+  up, and each compared card shows its column number. A click that only
+  selects, or a box selection, leaves the columns alone, and an add that
+  would pass the 500-field limit is refused with a notice. A click on
+  empty canvas no longer closes the matrix; Esc or Close does, and Clear
+  is now Close (Dec 2026)
 - One click model: a click anywhere on a card selects it, whatever the
   field, and Shift, Cmd or Ctrl adds or removes it; a click on one card of
   a selection narrows to it. Tracing a field is the → on its row

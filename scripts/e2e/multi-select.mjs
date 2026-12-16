@@ -21,10 +21,10 @@
  *   i) a user past the tour sees the navigation notice once; dismissed, it
  *      stays away on reload
  *   j) the selection toolbar: present for one selected card and for two;
- *      Compare opens the comparison matrix and a click on empty canvas closes
- *      it; Kind recolours every selected
- *      card in one undo step; Duplicate copies them all and selects the
- *      copies; Delete removes the selection
+ *      Compare opens the comparison matrix, a click on empty canvas leaves it
+ *      open and Escape closes it; Kind recolours every selected card in one
+ *      undo step; Duplicate copies them all and selects the copies; Delete
+ *      removes the selection
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3123 npm run start &
@@ -186,7 +186,9 @@ check('j) Compare offered for exactly two content types', (await tb('Compare').c
 await tb('Compare').click(); await page.waitForTimeout(300)
 check('j) Compare opens the comparison matrix', (await page.locator('[data-testid="compare-matrix"]').count()) === 1)
 await page.mouse.click(far.x, far.y); await page.waitForTimeout(300)
-check('j) a click on empty canvas closes the comparison', (await page.locator('[data-testid="compare-matrix"]').count()) === 0)
+check('j) a click on empty canvas leaves the comparison open', (await page.locator('[data-testid="compare-matrix"]').count()) === 1)
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+check('j) ...and Escape closes it', (await page.locator('[data-testid="compare-matrix"]').count()) === 0)
 await clipBoth()
 const headerBg = (id) => page.evaluate((id) => getComputedStyle(document.querySelector(`.react-flow__node[data-id="${id}"] div.rounded-t-lg`)).backgroundColor, id)
 await tb('Kind').click(); await page.waitForTimeout(150)

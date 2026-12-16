@@ -33,7 +33,7 @@ import { saveImage, loadImage, deleteImages, listImageIds } from '@/lib/image-st
 import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
-import { compareManyOrRefuse, type TypeColumn } from '@/lib/compare-many'
+import { compareManyOrRefuse, extendComparison, MAX_COMPARE_FIELDS, type TypeColumn } from '@/lib/compare-many'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
@@ -120,6 +120,7 @@ const STICKY_SIZE = 200
 const MULTI_SELECT_KEYS = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
   ? ['Shift', 'Meta']
   : ['Shift', 'Meta', 'Control']
+const isAddClick = (e: React.MouseEvent) => e.shiftKey || e.metaKey || (e.ctrlKey && MULTI_SELECT_KEYS.includes('Control'))
 
 /** React Flow's own chrome stays clickable while placing. */
 const OVERLAY_SELECTOR = '.react-flow__controls, .react-flow__minimap, .react-flow__attribution'
@@ -1581,7 +1582,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             // Transient UI state: never persisted. It only ever exists on the
             // render-time copy, but strip it so a future change can't leak it.
             tracedFieldColors: _tc, traceTargetColor: _ttc,
-            isJumpTarget: _ijt, isIncomingTraceSubject: _iits, incomingTraceSourceColor: _itsc, ...rest
+            isJumpTarget: _ijt, isIncomingTraceSubject: _iits, incomingTraceSourceColor: _itsc,
+            compareColumn: _ccol, ...rest
           } = n.data as unknown as ContentTypeNodeData
           return { ...n, data: rest }
         }
@@ -2182,15 +2184,14 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
   // The traced field ids go only to the cards that own them, so a card can mark
   // its active rows without every card re-rendering on each trace.
-  // A click on empty canvas ends whatever is highlighted, the same as Escape:
-  // the compare panel, an incoming trace, a field trace. React Flow already
-  // deselects on the same click, so the board goes fully quiet in one go.
+  // A click on empty canvas ends a field trace or an incoming trace, and
+  // React Flow deselects on the same click. An open comparison stays: it
+  // takes several clicks to build, so only Escape or its Close ends it.
   const clearHighlights = useCallback(() => {
     setTracedFields([])
-    clearCompare()
     clearIncomingTrace()
     cancelPendingDelete()
-  }, [clearCompare, clearIncomingTrace, cancelPendingDelete])
+  }, [clearIncomingTrace, cancelPendingDelete])
 
   // What the selection toolbar acts on. Derived from `nodes` directly: React
   // Flow writes `selected` there, so there is no separate selection state.
@@ -2244,16 +2245,48 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }))
   }, [applyBox, endBox, setEdges])
 
+  /**
+   * Appends content types to the open comparison, on the right. Refused, with
+   * a notice and the matrix left as it is, when the columns would pass
+   * MAX_COMPARE_FIELDS. True when nothing was refused.
+   */
+  const addToCompare = useCallback((typeIds: string[]) => {
+    const columnsOf = (ids: string[]): TypeColumn[] => ids.flatMap((id) => {
+      const n = nodesRef.current.find((x) => x.id === id)
+      if (!n || n.type !== 'contentType') return []
+      const d = n.data as unknown as ContentTypeNodeData
+      return [{ id, label: d.label, fields: d.fields }]
+    })
+    const next = extendComparison(compareIds, columnsOf(compareIds), columnsOf(typeIds))
+    if ('tooLarge' in next) {
+      showNotice(`Not added: the comparison would hold ${next.tooLarge} fields, more than ${MAX_COMPARE_FIELDS}. It stays as it was.`)
+      return false
+    }
+    if (next.ids.length !== compareIds.length) setCompareIds(next.ids)
+    return true
+  }, [compareIds, showNotice])
+  const removeFromCompare = useCallback((typeId: string) => setCompareIds((ids) => ids.filter((id) => id !== typeId)), [])
+
   // A plain click on one card of a multi-selection narrows the selection to
   // it, as React Flow leaves an already-selected card's selection alone. A
   // drag ends without a click, so a group drag keeps the group.
+  // An add-click (see MULTI_SELECT_KEYS) is React Flow's selection toggle;
+  // while a comparison is open, one on a content type not yet compared also
+  // adds its column, and the card ends up selected even when the toggle had
+  // just deselected it.
   const onNodeClick = useCallback((e: React.MouseEvent, clicked: Node) => {
-    if (e.shiftKey || e.metaKey || e.ctrlKey) return
+    if (isAddClick(e)) {
+      if (compareIds.length < 2 || clicked.type !== 'contentType' || compareIds.includes(clicked.id)) return
+      if (addToCompare([clicked.id])) {
+        setNodes((nds) => nds.map((n) => (n.id === clicked.id && !n.selected ? { ...n, selected: true } : n)))
+      }
+      return
+    }
     setNodes((nds) => (nds.some((n) => n.selected && n.id !== clicked.id)
       ? nds.map((n) => (!!n.selected === (n.id === clicked.id) ? n : { ...n, selected: n.id === clicked.id }))
       : nds))
     setEdges((eds) => (eds.some((ed) => ed.selected) ? eds.map((ed) => (ed.selected ? { ...ed, selected: false } : ed)) : eds))
-  }, [setNodes, setEdges])
+  }, [compareIds, addToCompare, setNodes, setEdges])
 
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
@@ -2268,35 +2301,6 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       if ((n.data as unknown as ImageNodeData).pieces?.length) selectedSewnIds.push(n.id)
     }
   }
-
-  const displayNodes = nodes.map((n) => {
-    const dimmed = effectiveDimmedNodeIds?.has(n.id)
-    const owned = tracedFields.filter((f) => f.nodeId === n.id)
-    const tint = nodeTint?.get(n.id)
-    const isIncomingSubject = n.id === incomingTraceId
-    const isIncomingSource = incomingSourceIds?.has(n.id) ?? false
-    const jumpTarget = jumpTargetId === n.id
-    if (
-      !dimmed && owned.length === 0 && !tint && !jumpTarget &&
-      !isIncomingSubject && !isIncomingSource
-    ) return n
-
-    const traced: Record<string, string> = {}
-    for (const f of owned) traced[f.fieldId] = TRACE_COLORS[tracedFields.indexOf(f)].line
-
-    return {
-      ...n,
-      ...(dimmed ? { style: { ...n.style, opacity: 0.3 } } : {}),
-      data: {
-        ...n.data,
-        ...(owned.length ? { tracedFieldColors: traced } : {}),
-        ...(tint ? { traceTargetColor: tint } : {}),
-        ...(jumpTarget ? { isJumpTarget: true } : {}),
-        ...(isIncomingSubject ? { isIncomingTraceSubject: true } : {}),
-        ...(isIncomingSource ? { incomingTraceSourceColor: TRACE_COLORS[0].line } : {}),
-      },
-    }
-  })
 
   // The matrix, derived from live node data so an edit to a card while the
   // panel is open shows at once, but only recomputed when the compared
@@ -2318,6 +2322,44 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     const columns = JSON.parse(compareColumnsJson) as TypeColumn[]
     return columns.length >= 2 ? compareManyOrRefuse(columns) : null
   }, [compareColumnsJson])
+  // Each compared card's column number, for its header badge. Display only:
+  // set on the render copy below, never on `nodes`.
+  const compareColumn = new Map<string, number>(
+    compareMany && !('tooLarge' in compareMany) ? compareMany.columns.map((c, i) => [c.id, i + 1]) : []
+  )
+  const addableToCompare = compareIds.length >= 2 ? selectedTypeIds.filter((id) => !compareIds.includes(id)) : []
+
+  const displayNodes = nodes.map((n) => {
+    const dimmed = effectiveDimmedNodeIds?.has(n.id)
+    const owned = tracedFields.filter((f) => f.nodeId === n.id)
+    const tint = nodeTint?.get(n.id)
+    const isIncomingSubject = n.id === incomingTraceId
+    const isIncomingSource = incomingSourceIds?.has(n.id) ?? false
+    const jumpTarget = jumpTargetId === n.id
+    const column = compareColumn.get(n.id)
+    if (
+      !dimmed && owned.length === 0 && !tint && !jumpTarget &&
+      !isIncomingSubject && !isIncomingSource && !column
+    ) return n
+
+    const traced: Record<string, string> = {}
+    for (const f of owned) traced[f.fieldId] = TRACE_COLORS[tracedFields.indexOf(f)].line
+
+    return {
+      ...n,
+      ...(dimmed ? { style: { ...n.style, opacity: 0.3 } } : {}),
+      data: {
+        ...n.data,
+        ...(owned.length ? { tracedFieldColors: traced } : {}),
+        ...(tint ? { traceTargetColor: tint } : {}),
+        ...(jumpTarget ? { isJumpTarget: true } : {}),
+        ...(isIncomingSubject ? { isIncomingTraceSubject: true } : {}),
+        ...(isIncomingSource ? { incomingTraceSourceColor: TRACE_COLORS[0].line } : {}),
+        ...(column ? { compareColumn: column } : {}),
+      },
+    }
+  })
+
 
   return (
     <div
@@ -2605,10 +2647,18 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       {compareMany && 'tooLarge' in compareMany && (
         <div className="absolute bottom-4 left-4 z-40 bg-white border border-gray-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-gray-600 flex items-center gap-3" data-testid="compare-too-large">
           <span>Too many fields to compare at once ({compareMany.tooLarge}). Select fewer types.</span>
-          <button className="text-gray-400 hover:text-gray-700 transition-colors" onClick={clearCompare}>Clear</button>
+          <button className="text-gray-400 hover:text-gray-700 transition-colors" onClick={clearCompare}>Close</button>
         </div>
       )}
-      {compareMany && !('tooLarge' in compareMany) && <CompareMatrix result={compareMany} onClear={clearCompare} />}
+      {compareMany && !('tooLarge' in compareMany) && (
+        <CompareMatrix
+          result={compareMany}
+          onClose={clearCompare}
+          onRemove={removeFromCompare}
+          addable={addableToCompare.length}
+          onAddSelected={() => addToCompare(addableToCompare)}
+        />
+      )}
 
       {addFieldTarget && (
         <AddFieldModal
