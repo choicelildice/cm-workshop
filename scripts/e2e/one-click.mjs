@@ -27,7 +27,8 @@
  *      and after, and Referenced by follows the box down to one type
  *   j) the stored board: a narrowing click, a → trace and Referenced by leave
  *      it exactly as it was, with no `selected` on any card or arrow; a nudge
- *      saved while they are live stores the move and nothing else
+ *      saved while they are live stores the move and no selection or trace
+ *      state
  *   k) a user past the tour sees the one-time "Cards changed" notice after
  *      the navigation notice, never with it; dismissed, it stays away
  *   l) where the browser reports a Mac, Ctrl is not an add key (macOS turns
@@ -277,31 +278,40 @@ const leaks = (b) => [...b.nodes, ...b.edges].filter((x) => 'selected' in x).map
 const TRANSIENT = ['tracedFieldColors', 'traceTargetColor', 'isIncomingTraceSubject', 'incomingTraceSourceColor', 'isJumpTarget', 'hasClipboard', 'kinds']
 const transient = (b) => b.nodes.flatMap((n) => Object.keys(n.data).filter((k) => TRANSIENT.includes(k) || typeof n.data[k] === 'function').map((k) => `${n.id}.${k}`))
 const baseline = await stored()
+/** Paths at which two stored boards differ, for a failing check's report. */
+const diff = (x, y, at = '') => {
+  if (JSON.stringify(x) === JSON.stringify(y)) return []
+  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return [`${at}: ${JSON.stringify(x)} -> ${JSON.stringify(y)}`]
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].flatMap((k) => diff(x[k], y[k], `${at}.${Array.isArray(x) ? (x[k]?.id ?? k) : k}`))
+}
+const sameBoard = (x, y) => diff(x, y).length === 0
 check('j) the stored board starts with no selected flag and no transient key', leaks(baseline).length === 0 && transient(baseline).length === 0, { leaks: leaks(baseline), transient: transient(baseline) })
 sweep = await boxFrom('post', 'page'); await sweep('page'); await page.mouse.up(); await page.waitForTimeout(300)
 await clickAt((await regions())['text row']); await page.waitForTimeout(700)
 let now = await stored()
-check('j) after a box and a narrowing click, the stored board is unchanged', same(await selectedIds(page), ['post']) && same(now, baseline), { leaks: leaks(now), transient: transient(now) })
+check('j) after a box and a narrowing click, the stored board is unchanged', same(await selectedIds(page), ['post']) && sameBoard(baseline, now), { leaks: leaks(now), transient: transient(now) })
 await arrow('Author').click(); await page.waitForTimeout(700)
 now = await stored()
-check('j) after a → trace, the stored board is unchanged', same(await traceLegend(page), ['Article.Author']) && same(now, baseline), { leaks: leaks(now), transient: transient(now) })
-const nudged = (b, dx) => ({ ...b, nodes: b.nodes.map((n) => (n.id === 'post' ? { ...n, position: { ...n.position, x: n.position.x + dx } } : n)) })
+check('j) after a → trace, the stored board is unchanged', same(await traceLegend(page), ['Article.Author']) && sameBoard(baseline, now), { leaks: leaks(now), transient: transient(now) })
+// React Flow's keyboard nudge also sets its own `dragging: false` on the
+// card, which every save already stores after a drag; nothing else may change
+const nudged = (b, dx) => ({ ...b, nodes: b.nodes.map((n) => (n.id === 'post' ? { ...n, position: { ...n.position, x: n.position.x + dx }, dragging: false } : n)) })
 // The → keeps the keyboard once clicked, as any button does; a click on the
 // card gives it back to the board without ending the trace
 await clickAt((await regions()).header)
 check('j) a click on the card keeps the trace running', same(await traceLegend(page), ['Article.Author']))
 await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800)
 now = await stored()
-check('j) a nudge saved during the trace, with Post selected, stores the move and nothing else', same(now, nudged(baseline, 5)), { leaks: leaks(now), transient: transient(now), post: now.nodes.find((n) => n.id === 'post').position })
+check('j) a nudge saved during the trace, with Post selected, stores the move and no selection or trace state', sameBoard(nudged(baseline, 5), now), { diff: diff(nudged(baseline, 5), now) })
 await page.keyboard.press('Escape'); await page.waitForTimeout(250)
 await clickAt((await regions()).header); await refBy.click(); await page.waitForTimeout(700)
 now = await stored()
-check('j) after Referenced by, the stored board is unchanged', (await incomingLegend(page)) === 1 && same(now, nudged(baseline, 5)), { leaks: leaks(now), transient: transient(now) })
+check('j) after Referenced by, the stored board is unchanged', (await incomingLegend(page)) === 1 && sameBoard(nudged(baseline, 5), now), { diff: diff(nudged(baseline, 5), now) })
 await clickAt((await regions()).header)
 check('j) a click on the card keeps Referenced by running', (await incomingLegend(page)) === 1)
 await page.keyboard.press('ArrowRight'); await page.waitForTimeout(800)
 now = await stored()
-check('j) a nudge saved during Referenced by stores the move and nothing else', same(now, nudged(baseline, 10)), { leaks: leaks(now), transient: transient(now) })
+check('j) a nudge saved during Referenced by stores the move and no selection or trace state', sameBoard(nudged(baseline, 10), now), { diff: diff(nudged(baseline, 10), now) })
 await page.keyboard.press('Escape'); await page.waitForTimeout(250)
 
 // k) the one-time notice, one per load, after the navigation notice
