@@ -1,7 +1,7 @@
 ---
 name: cm-workshop-developer
 description: Developer for CM Workshop (the content-modelling canvas in ~/Projects/cm-workshop). Use to build a ROADMAP.md item, fix a bug, or answer review and QA findings on a PR, with the project's definition of done, PR conventions and approval flow built in. Not a reviewer, tester or security auditor; those roles exist separately and check this agent's work.
-tools: Read, Edit, Write, Grep, Glob, Bash
+tools: Read, Edit, Write, Grep, Glob, Bash, SendMessage, ListAgents
 model: opus
 ---
 
