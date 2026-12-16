@@ -276,6 +276,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // above it call through this ref.
   const pushHistoryRef = useRef<() => void>(() => {})
   const mark = useCallback(() => pushHistoryRef.current(), [])
+  // Arrow-key nudges, from the board or from a focused card, are one undo
+  // step per burst: history is recorded on the first nudge, and a burst ends
+  // after half a second without one.
+  const nudgeTimerRef = useRef<number | null>(null)
+  const recordNudge = useCallback(() => {
+    if (nudgeTimerRef.current === null) pushHistoryRef.current()
+    else window.clearTimeout(nudgeTimerRef.current)
+    nudgeTimerRef.current = window.setTimeout(() => { nudgeTimerRef.current = null }, 500)
+  }, [])
+  useEffect(() => () => { if (nudgeTimerRef.current !== null) window.clearTimeout(nudgeTimerRef.current) }, [])
 
   const onConnect = useCallback(
     (connection: Connection) => {
@@ -1892,7 +1902,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // Arrow keys nudge the selection when nothing else has the keyboard: 5px,
   // 20px with Shift, as React Flow nudges from a focused card (that path
   // calls preventDefault, so it is not moved twice). Focus on anything but
-  // the page or the board itself, and any open overlay, keeps the key.
+  // the page or the board itself keeps the key, and so does any open
+  // overlay: the comparison panel, or a dialog (every one has a fixed,
+  // full-screen root, which also covers a click on a dialog's text).
   useEffect(() => {
     const STEP: Record<string, { x: number; y: number }> = {
       ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
@@ -1900,12 +1912,14 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     function onKeyDown(e: KeyboardEvent) {
       const dir = STEP[e.key]
       if (!dir || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
-      if (sewing || placement || addFieldTarget || pendingDelete) return
+      if (sewing || placement || addFieldTarget || pendingDelete || compareIds.length > 0) return
+      if (document.querySelector('.fixed.inset-0')) return
       const t = e.target as HTMLElement | null
       if (t && t !== document.body && !(t.classList.contains('react-flow') || t.classList.contains('react-flow__pane'))) return
       const movable = (n: Node) => !!n.selected && n.draggable !== false
       if (!nodesRef.current.some(movable)) return
       e.preventDefault()
+      recordNudge()
       const by = e.shiftKey ? 20 : 5
       setNodes((nds) => nds.map((n) => (movable(n)
         ? { ...n, position: { x: n.position.x + dir.x * by, y: n.position.y + dir.y * by } }
@@ -1913,7 +1927,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sewing, placement, addFieldTarget, pendingDelete, setNodes])
+  }, [sewing, placement, addFieldTarget, pendingDelete, compareIds.length, recordNudge, setNodes])
 
   // Flush on tab close. Saves are debounced 400ms, so a change made just
   // before closing would otherwise never reach storage.
@@ -1965,6 +1979,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         }
       }
 
+      // React Flow's nudge from a focused card: a position change that is not
+      // part of a drag gesture
+      if (drag && drag.dragging === false && !draggingRef.current) recordNudge()
+
       if (drag?.dragging && drag.position) {
         // One history entry per gesture: record on the first frame only.
         if (!draggingRef.current) {
@@ -2006,7 +2024,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
 
       onNodesChange(changes)
     },
-    [onNodesChange]
+    [onNodesChange, recordNudge]
   )
 
   /**
@@ -2586,8 +2604,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         </div>
       )}
 
-      {/* Prompt for the second pick, so a lone Cmd-click doesn't look like it
-          did nothing. */}
+      {/* A short message about something the board did, such as a sewn
+          image whose originals could not all be found. */}
       {notice && (
         <div className="absolute bottom-4 left-4 z-40 bg-white border border-amber-200 rounded-xl shadow-xl px-3 py-2 text-[11px] text-amber-800" role="status" data-testid="board-notice">
           {notice}

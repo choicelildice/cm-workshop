@@ -8,7 +8,10 @@
  *   b) dragging one moves both by the same amount; Gamma stays put
  *   c) double-clicking a field on a box-selected card opens its editor
  *   d) a header hover icon appears and responds: Rename opens the title input
- *   e) arrow keys nudge both, 5px a press and 20px with Shift; Gamma stays put
+ *   e) arrow keys nudge both, 5px a press and 20px with Shift; Gamma stays
+ *      put; one Cmd+Z undoes the whole burst, and a burst nudged from a
+ *      focused card is one undo step too; with a comparison open, arrow keys
+ *      leave the cards alone
  *   f) Backspace deletes both and leaves Gamma
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
@@ -65,6 +68,7 @@ const boxSelect = async () => {
   await page.mouse.move(b.x + b.width + 30, Math.max(a.y + a.height, b.y + b.height) + 20, { steps: 10 }); await page.mouse.up()
   await page.waitForTimeout(400)
 }
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const headerOf = async (id) => { const h = await box(`${node(id)} div.rounded-t-lg`); return { x: h.x + h.width / 2, y: h.y + h.height / 2 } }
 
 // a)
@@ -110,6 +114,35 @@ after = await positions()
 const moved = (id) => ({ x: after[id].x - before[id].x, y: after[id].y - before[id].y })
 check('e) arrow keys nudge both box-selected cards: 3 x 5px right, 20px down with Shift', ['alpha', 'beta'].every((id) => moved(id).x === 15 && moved(id).y === 20), { alpha: moved('alpha'), beta: moved('beta') })
 check('e) the unselected card stays put', moved('gamma').x === 0 && moved('gamma').y === 0, moved('gamma'))
+await page.waitForTimeout(600)
+await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(400)
+let undone = await positions()
+check('e) one Cmd+Z undoes the whole burst of nudges', ['alpha', 'beta'].every((id) => same(undone[id], before[id])), { before: { alpha: before.alpha, beta: before.beta }, undone: { alpha: undone.alpha, beta: undone.beta } })
+
+// A plain click on a text field's row selects its card and focuses it; React Flow then nudges
+await clear()
+const body = await box(`${node('gamma')} :text("Body")`)
+await page.mouse.click(body.x + body.width / 2, body.y + body.height / 2); await page.waitForTimeout(300)
+before = await positions()
+await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(300)
+after = await positions()
+check('e) a focused card nudges with the arrow keys', after.gamma.x - before.gamma.x === -10, { before: before.gamma, after: after.gamma })
+await page.waitForTimeout(600)
+await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(400)
+undone = await positions()
+check('e) ...and one Cmd+Z undoes that burst too', same(undone.gamma, before.gamma), { before: before.gamma, undone: undone.gamma })
+
+await boxSelect()
+await page.locator('[data-testid="selection-toolbar"] button:has-text("Compare")').click(); await page.waitForTimeout(400)
+// A click on the panel's own background leaves the keyboard with the page
+const cv = await box(CANVAS)
+await page.mouse.click(cv.x + 30, cv.y + cv.height - 26); await page.waitForTimeout(200)
+before = await positions()
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300)
+after = await positions()
+const stillOpen = (await page.locator('button:has-text("Clear")').count()) >= 1
+check('e) with a comparison open, arrow keys leave the cards alone', stillOpen && ['alpha', 'beta'].every((id) => same(after[id], before[id])), { stillOpen, before: before.alpha, after: after.alpha })
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
 
 // f)
 await boxSelect()
