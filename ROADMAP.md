@@ -184,6 +184,13 @@ sits on the selection toolbar or on a small visible control.
   a single selected card draws its incoming and outgoing arrows on top and
   tints its neighbours, with no mode to clear. Needs a check on a dense
   board for noise before it is built.
+- **Stop storing React Flow's `dragging` flag.** Every card that has been
+  moved saves `dragging: false`, a runtime key; harmless, since false means
+  not dragging. Stripping it in `serializeNodes` alone would make every
+  existing board fail `checkLoadIntegrity` on its next load and pause
+  saving. The fix strips it on save, adds the matching normalisation in
+  load-integrity, and has a unit test that loads an old board carrying the
+  flag after the strip.
 - **Clamp stored image widths on load.** A resized image stores its width;
   React Flow sizes the node frame from it as well as the card, so a value
   outside 160..1600 (a hand-edited export, a future import shape) would size
