@@ -11,8 +11,16 @@
  *      no undo step: undo after it reverts the reorder before it
  *   f) a press-drag on a row's body moves the card and leaves the order alone
  *   g) a reordered reference field's arrow leaves from the field's new row
- *   h) at zoom 0.5 a one-row grip drag still moves the field by one
- *   i) on a touchscreen a touch drag on the grip moves the field by one
+ *   h) the new order survives a reload
+ *   i) a Shift-press and drag on a grip starts no box selection, and the
+ *      field still reorders
+ *   j) a press-drag on a row's body of a selected card moves the whole
+ *      selection and leaves the order alone
+ *   k) at zoom 0.5 a one-row grip drag still moves the field by one
+ *   l) on a touchscreen, never touched by the mouse: tapping a row selects
+ *      its card and shows the grip, a touch drag on the grip moves the field
+ *      by one, and where the browser reports a coarse pointer the grip shows
+ *      before anything is tapped
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3124 npm run start &
@@ -71,6 +79,7 @@ async function gripDrag(page, name, rows, { slow = false } = {}) {
   await page.mouse.up(); await page.waitForTimeout(300)
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const selectedIds = (p) => p.evaluate(() => [...document.querySelectorAll('.react-flow__node.selected')].map((n) => n.dataset.id).sort())
 
 const browser = await launch()
 const { page } = await openApp(browser, base)
@@ -153,26 +162,76 @@ const arrow = await page.evaluate(() => {
 check('g) the arrow leaves from the field\'s new row', arrow && Math.abs(arrow.start - arrow.handle) < 8, arrow)
 
 // h)
+await page.waitForTimeout(800) // past the save debounce
+await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
+check('h) the new order survives a reload', same(await order(page), ['Title', 'Body', 'Slug', 'Author']), await order(page))
+
+// i)
+{
+  const before = await selectedIds(page)
+  const g = await gripOf(page, 'Title')
+  const h = await rowHeight(page)
+  await page.keyboard.down('Shift')
+  await page.mouse.move(g.x, g.y); await page.mouse.down()
+  await page.mouse.move(g.x + 40, g.y + h, { steps: 6 }); await page.waitForTimeout(150)
+  const boxDrawn = await page.locator('.react-flow__selection').count()
+  await page.mouse.up(); await page.keyboard.up('Shift'); await page.waitForTimeout(300)
+  check('i) a Shift-press and drag on a grip draws no selection box', boxDrawn === 0 && same(await selectedIds(page), before), { boxDrawn, before, after: await selectedIds(page) })
+  check('i) ...and the field still reorders', same(await order(page), ['Body', 'Title', 'Slug', 'Author']), await order(page))
+}
+
+// j)
+{
+  const rowText = (id, name) => page.locator(`.react-flow__node[data-id="${id}"] [data-field-row]`, { hasText: name }).locator('span.flex-1').first()
+  const centre = async (loc) => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+  const sb = await centre(rowText('post', 'Slug'))
+  await page.mouse.click(sb.x, sb.y); await page.waitForTimeout(200)
+  const nb = await centre(rowText('person', 'Name'))
+  await page.keyboard.down('Shift'); await page.mouse.click(nb.x, nb.y); await page.keyboard.up('Shift'); await page.waitForTimeout(250)
+  const picked = await selectedIds(page)
+  const before = { post: await page.locator(POST).boundingBox(), person: await page.locator('.react-flow__node[data-id="person"]').boundingBox() }
+  const from = await centre(rowText('post', 'Slug'))
+  await page.mouse.move(from.x, from.y); await page.mouse.down()
+  await page.mouse.move(from.x + 80, from.y + 60, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+  const after = { post: await page.locator(POST).boundingBox(), person: await page.locator('.react-flow__node[data-id="person"]').boundingBox() }
+  const d = (id) => ({ x: after[id].x - before[id].x, y: after[id].y - before[id].y })
+  check('j) both cards are selected', same(picked, ['person', 'post']), picked)
+  check('j) a row-body drag on a selected card moves the whole selection', d('post').x > 40 && Math.abs(d('post').x - d('person').x) < 1 && Math.abs(d('post').y - d('person').y) < 1, { post: d('post'), person: d('person') })
+  check('j) ...and leaves the order alone', same(await order(page), ['Body', 'Title', 'Slug', 'Author']), await order(page))
+}
+
+// k)
 const zoom = () => page.evaluate(() => Number(document.querySelector('.react-flow__viewport').style.transform.match(/scale\(([\d.]+)\)/)[1]))
 for (let i = 0; i < 12 && (await zoom()) > 0.55; i++) { await page.keyboard.press('ControlOrMeta+-'); await page.waitForTimeout(250) }
 const z = await zoom()
 await gripDrag(page, 'Title', 1)
-check(`h) at zoom ${z.toFixed(2)} a one-row grip drag moves Title down by one`, z <= 0.6 && same(await order(page), ['Body', 'Title', 'Slug', 'Author']), { z, order: await order(page) })
+check(`k) at zoom ${z.toFixed(2)} a one-row grip drag moves Title down by one`, z <= 0.6 && same(await order(page), ['Body', 'Slug', 'Title', 'Author']), { z, order: await order(page) })
 
-// i)
+// l) no mouse at all in this context: a tap selects, then a touch drag on the grip
 const { context: touchCtx, page: tp } = await openApp(browser, base, { hasTouch: true })
 await seed(tp)
-check('i) the touch context reports a touchscreen', await tp.evaluate(() => navigator.maxTouchPoints > 0))
-check('i) the grip is clear of the field library', await gripReachable(tp, 'Title'))
+check('l) the touch context reports a touchscreen', await tp.evaluate(() => navigator.maxTouchPoints > 0))
 {
-  const g = await gripOf(tp, 'Title')
+  const titleRow = tp.locator(`${POST} [data-field-row]`, { hasText: 'Title' }).first()
+  const gripOpacity = () => titleRow.locator('[data-grip]').evaluate((el) => Number(getComputedStyle(el).opacity))
+  const coarse = await tp.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  if (coarse) check('l) on a coarse pointer the grip shows before anything is selected', (await gripOpacity()) > 0, await gripOpacity())
+  else console.log('info: this browser does not report (pointer: coarse); the coarse-pointer grip style is not exercised here')
+  const name = await titleRow.locator('span.flex-1').boundingBox()
+  await tp.touchscreen.tap(name.x + name.width / 2, name.y + name.height / 2); await tp.waitForTimeout(300)
+  check('l) a tap on a row selects its card', same(await selectedIds(tp), ['post']), await selectedIds(tp))
+  // A tap also fires compatibility mouse events, so this shows the grip is visible after a tap, not that it is visible without any hover
+check('l) ...and the tapped card shows the grip', (await gripOpacity()) > 0, await gripOpacity())
+  const gb = await titleRow.locator('[data-grip]').boundingBox()
+  const g = { x: gb.x + gb.width / 2, y: gb.y + gb.height / 2 }
+  check('l) the grip is clear of the field library', await tp.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-grip]'), g))
   const h = await rowHeight(tp)
   const cdp = await touchCtx.newCDPSession(tp)
   const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: g.x, y }] })
   await touch('touchStart', g.y)
   for (let i = 1; i <= 6; i++) { await touch('touchMove', g.y + (h * i) / 6); await tp.waitForTimeout(16) }
   await touch('touchEnd'); await tp.waitForTimeout(300)
-  check('i) a touch drag on the grip moves Title down by one', same(await order(tp), ['Author', 'Title', 'Body', 'Slug']), await order(tp))
+  check('l) a touch drag on the grip moves Title down by one', same(await order(tp), ['Author', 'Title', 'Body', 'Slug']), await order(tp))
 }
 
 await browser.close()

@@ -34,6 +34,7 @@ function FieldRowInner({
   grip,
   offset,
   lifted,
+  cardSelected,
   onUpdate,
   onTrace,
   traceColor,
@@ -48,6 +49,8 @@ function FieldRowInner({
   offset: number
   /** True for the row being dragged by its grip. */
   lifted: boolean
+  /** True while the card is selected: the grip then shows without a hover. */
+  cardSelected: boolean
   onUpdate: (nodeId: string, fieldId: string, patch: Partial<Omit<ContentField, 'id'>>) => void
   onTrace: (nodeId: string, fieldId: string, additive: boolean) => void
   /** Trace colour when this field is selected, else undefined. */
@@ -60,7 +63,7 @@ function FieldRowInner({
   const editRef = useRef<HTMLInputElement>(null)
   const isLinkable = field.type === 'reference'
 
-  // A click that moved is a drag-to-reorder, not a trace
+  // A click that moved is a card drag, not a trace
   const pressRef = useRef<{ x: number; y: number } | null>(null)
 
   function handleMouseDown(e: React.MouseEvent) {
@@ -235,10 +238,12 @@ function FieldRowInner({
       }
     >
       {/* The only part of a row that reorders it; the rest of the row moves
-          the card. touch-action keeps a touch drag from scrolling the page. */}
+          the card. touch-action keeps a touch drag from scrolling the page.
+          A touchscreen has no hover, so there the grip is always faintly
+          shown, as it is on a selected card. */}
       <span
         data-grip
-        className={`nodrag nopan nokey absolute left-0.5 top-0.5 bottom-0.5 w-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 ${hovered || lifted ? 'opacity-100' : 'opacity-0'}`}
+        className={`nodrag nopan nokey absolute left-0.5 top-0.5 bottom-0.5 w-4 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 ${hovered || lifted ? 'opacity-100' : cardSelected ? 'opacity-50' : 'opacity-0 [@media(pointer:coarse)]:opacity-60'}`}
         style={{ cursor: lifted ? 'grabbing' : 'grab', touchAction: 'none' }}
         title="Drag to reorder"
         onPointerDown={(e) => grip.down(e, index, field.id)}
@@ -775,6 +780,7 @@ function ContentTypeNode({ id, data: rawData, selected }: NodeProps) {
             onCopy={data.onCopyField}
             grip={grip}
             lifted={reorder?.from === i}
+            cardSelected={!!selected}
             offset={!reorder ? 0 : reorder.from === i ? reorder.dy : rowShift(i, reorder.from, reorder.to, reorder.h)}
             onUpdate={data.onUpdateField}
             onTrace={data.onTraceField}
