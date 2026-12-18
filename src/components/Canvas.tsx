@@ -279,6 +279,23 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   const getZoomRef = useRef<(() => number) | null>(null)
   const getBoxStartRef = useRef<(() => { start: { x: number; y: number } } | null) | null>(null)
 
+  // A drag that starts on the board never selects page text, wherever it
+  // ends: the toolbar, the matrix and the legend come after the board in the
+  // page, so a selection anchored on it would run over their labels. Text
+  // fields on cards and stickies keep their own selection.
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const onSelectStart = (e: Event) => {
+      const start = e.target instanceof Element ? e.target : (e.target as ChildNode | null)?.parentElement
+      if (!start?.closest('.react-flow__pane')) return
+      if (start.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return
+      e.preventDefault()
+    }
+    el.addEventListener('selectstart', onSelectStart)
+    return () => el.removeEventListener('selectstart', onSelectStart)
+  }, [])
+
   // pushHistory is defined further down (it needs serializeNodes), so handlers
   // above it call through this ref.
   const pushHistoryRef = useRef<() => void>(() => {})

@@ -53,8 +53,12 @@ export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, 
       isVisible={visible}
       position={Position.Top}
       offset={12}
-      className="nodrag"
+      className="nodrag select-none"
       data-testid="selection-toolbar"
+      // React Flow zooms on a double-click anywhere inside it, and the toolbar
+      // is drawn inside it. Stopped on the way down, since React's own
+      // listeners run at the root, after React Flow's.
+      onDoubleClickCapture={(e) => e.stopPropagation()}
     >
       <div className="relative flex items-center gap-0.5 bg-white border border-gray-200 rounded-lg shadow-xl px-1 py-0.5">
         {typeIds.length === 1 && (
