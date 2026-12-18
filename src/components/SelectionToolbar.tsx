@@ -53,7 +53,7 @@ export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, 
       isVisible={visible}
       position={Position.Top}
       offset={12}
-      className="nodrag"
+      className="nodrag select-none"
       data-testid="selection-toolbar"
     >
       <div className="relative flex items-center gap-0.5 bg-white border border-gray-200 rounded-lg shadow-xl px-1 py-0.5">

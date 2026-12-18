@@ -54,6 +54,9 @@ sits on the selection toolbar or on a small visible control.
   whose every field is in another, or types with the same fields. Toolbar
   Compare is the only way in: the separate two-type view and Cmd-click on
   a header to compare are gone (Dec 2026)
+- Fixed: a box-drag no longer highlights the selection toolbar's labels,
+  or any other text on or beside the board, as selected text. Text in a
+  sticky or a card being edited still selects as before (Dec 2026)
 - Fixed: cards picked up with a box selection stay live. Double-click,
   hover icons and field drags work on them straight away instead of after
   the next click; dragging one still moves them all, Backspace deletes them
