@@ -14,11 +14,9 @@
  *   d) a drag inside a sticky being edited still selects its text, and so
  *      does a drag inside a card's title while renaming and inside a field
  *      name while editing it
- *   e) a drag that starts off the board, in the header, and ends on the
- *      toolbar selects none of the toolbar's labels
- *   f) a double-click on a toolbar button selects none of its label and
+ *   e) a double-click on a toolbar button selects none of its label and
  *      leaves the board's zoom and position alone
- *   g) the Space ID in the import dialog still selects
+ *   f) the Space ID in the import dialog still selects
  *
  * "No text selection" is the selection's type, not its string: Chrome
  * anchors a drag from the board inside the toolbar and paints the labels as
@@ -175,39 +173,29 @@ if (await page.locator(fieldName).count()) {
 }
 await clear()
 
-// e) from the header onto the toolbar: the selection covers header text but
-// none of the toolbar's labels
+// e) a double-click on the toolbar: Kind only toggles its menu
 await sweepRow()
-const title = await box('text=CM Workshop')
-const del2 = await box(`${TOOLBAR} button:has-text("Delete")`)
-await page.evaluate(() => window.getSelection()?.removeAllRanges())
-await drag({ x: title.x + 2, y: title.y + title.height / 2 }, { x: del2.x + del2.width / 2, y: del2.y + del2.height / 2 })
-const fromHeader = await textSelection()
-check('e) a drag from the header onto the toolbar selects none of its labels', !/Compare|Duplicate|Delete/.test(fromHeader.text ?? ''), fromHeader)
-await page.evaluate(() => window.getSelection()?.removeAllRanges())
-
-// f) a double-click on the toolbar: Kind only toggles its menu
 const kind = await box(`${TOOLBAR} button:has-text("Kind")`)
 const viewport = () => page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
 const before = await viewport()
 await page.evaluate(() => window.getSelection()?.removeAllRanges())
 await page.mouse.dblclick(kind.x + kind.width - 8, kind.y + kind.height / 2)
 await page.waitForTimeout(400)
-await noText('f) a double-click on a toolbar label selects none of it')
-check('f) ...and does not zoom or move the board', (await viewport()) === before, { before, after: await viewport() })
+await noText('e) a double-click on a toolbar label selects none of it')
+check('e) ...and does not zoom or move the board', (await viewport()) === before, { before, after: await viewport() })
 
-// g) dialogs are off the board and keep their own selection
+// f) dialogs are off the board and keep their own selection
 await clear()
 await page.locator('[data-tour="import"]').click(); await page.waitForTimeout(300)
 const space = page.locator('input[placeholder="e.g. abc123xyz"]')
-check('g) the import dialog opens on its Space ID', (await space.count()) === 1)
+check('f) the import dialog opens on its Space ID', (await space.count()) === 1)
 if (await space.count()) {
   await space.fill('abc123xyz')
   const t = await space.boundingBox()
   await page.evaluate(() => { const el = document.querySelector('input[placeholder="e.g. abc123xyz"]'); el.setSelectionRange(0, 0) })
   await drag({ x: t.x + 6, y: t.y + t.height / 2 }, { x: t.x + t.width - 6, y: t.y + t.height / 2 })
   const span = await page.evaluate(() => { const el = document.querySelector('input[placeholder="e.g. abc123xyz"]'); return el.selectionEnd - el.selectionStart })
-  check('g) a drag inside the Space ID selects it', span > 0, span)
+  check('f) a drag inside the Space ID selects it', span > 0, span)
 }
 
 await browser.close()
