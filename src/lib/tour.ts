@@ -128,7 +128,7 @@ export const TOUR_STEPS: TourStep[] = [
     body:
       'Everything autosaves to this browser, and Cmd+Z undoes anything \u2014 including an Arrange. ' +
       'Use the project menu for separate boards; this sample is just another project, so rename it ' +
-      'and build on it or delete it. Reopen this tour from Help any time.',
+      'and build on it or delete it. Reopen this tour from the ? at the top right any time.',
   },
 ]
 

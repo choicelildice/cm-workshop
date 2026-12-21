@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Copy, DownloadCloud, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Copy, DownloadCloud, Eraser, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   createProject,
   deleteProject,
@@ -15,14 +15,17 @@ import { downloadAllBoards } from '@/lib/download-boards'
 interface Props {
   projectId: string
   onSwitch: (id: string) => void
+  /** Empties the open board; one undo step brings it back. */
+  onClearBoard: () => void
 }
 
-export default function ProjectMenu({ projectId, onSwitch }: Props) {
+export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props) {
   const [open, setOpen] = useState(false)
   const [projects, setProjects] = useState<ProjectMeta[]>([])
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  /** Which destructive action is asking for confirmation, if any. */
+  const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const renameInputRef = useRef<HTMLInputElement>(null)
 
@@ -42,7 +45,7 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
     function onDown(e: MouseEvent) {
       if (!wrapRef.current?.contains(e.target as globalThis.Node)) {
         setOpen(false)
-        setConfirmDelete(false)
+        setConfirming(null)
       }
     }
     window.addEventListener('mousedown', onDown, true)
@@ -94,11 +97,17 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
     refresh()
   }
 
+  function handleClear() {
+    onClearBoard()
+    setConfirming(null)
+    setOpen(false)
+  }
+
   function handleDelete() {
     const remaining = projects.filter((p) => p.id !== projectId)
     deleteProject(projectId)
     refresh()
-    setConfirmDelete(false)
+    setConfirming(null)
     setOpen(false)
     // Always leave a project open: fall back to the next one, or a fresh board
     onSwitch(remaining[0]?.id ?? createProject('Untitled').id)
@@ -187,30 +196,33 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
               <DownloadCloud size={13} className="text-gray-400" /> Download all boards
             </button>
 
-            {confirmDelete ? (
-              <div className="mx-2 my-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5">
-                <p className="text-[11px] text-red-700 font-medium mb-1">
-                  Delete &ldquo;{currentName}&rdquo;?
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    className="text-[11px] px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors font-medium"
-                    onClick={handleDelete}
-                  >
-                    Delete
-                  </button>
-                  <button
-                    className="text-[11px] text-gray-600 hover:text-gray-900 transition-colors"
-                    onClick={() => setConfirmDelete(false)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
+            {confirming === 'clear' ? (
+              <Confirm
+                question={<>Clear everything on &ldquo;{currentName}&rdquo;? Undo brings it back.</>}
+                action="Yes, clear"
+                onConfirm={handleClear}
+                onCancel={() => setConfirming(null)}
+              />
             ) : (
               <button
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-red-500 hover:bg-red-50 transition-colors"
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => setConfirming('clear')}
+                title="Remove every card, sticky, image and arrow from this board"
+              >
+                <Eraser size={13} /> Clear board…
+              </button>
+            )}
+            {confirming === 'delete' ? (
+              <Confirm
+                question={<>Delete &ldquo;{currentName}&rdquo;?</>}
+                action="Delete"
+                onConfirm={handleDelete}
+                onCancel={() => setConfirming(null)}
+              />
+            ) : (
+              <button
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-red-500 hover:bg-red-50 transition-colors"
+                onClick={() => setConfirming('delete')}
               >
                 <Trash2 size={13} /> Delete project
               </button>
@@ -218,6 +230,28 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function Confirm({ question, action, onConfirm, onCancel }: { question: ReactNode; action: string; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="mx-2 my-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5" role="alertdialog">
+      <p className="text-[11px] text-red-700 font-medium mb-1">{question}</p>
+      <div className="flex items-center gap-2">
+        <button
+          className="text-[11px] px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors font-medium"
+          onClick={onConfirm}
+        >
+          {action}
+        </button>
+        <button
+          className="text-[11px] text-gray-600 hover:text-gray-900 transition-colors"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }

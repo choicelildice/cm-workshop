@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { PlusSquare, Trash2, Settings, UploadCloud, DownloadCloud, HelpCircle, Share2, Network, Image as ImageDownloadIcon, ChevronDown, Search, Menu, X } from 'lucide-react'
+import { PlusSquare, Settings, UploadCloud, DownloadCloud, HelpCircle, Share2, Network, Image as ImageDownloadIcon, ChevronDown, Search, Menu, X } from 'lucide-react'
 import FieldLibrary from '@/components/FieldLibrary'
 import ContentfulExportModal from '@/components/ContentfulExportModal'
 import ContentfulImportModal from '@/components/ContentfulImportModal'
@@ -48,7 +48,6 @@ export default function WorkshopApp() {
   const toolbarMenuRef = useRef<HTMLDivElement>(null)
 
   const [typeName, setTypeName] = useState('')
-  const [confirmClear, setConfirmClear] = useState(false)
   // Below the breakpoint where the full action row stops fitting, it
   // collapses into this single dropdown instead of wrapping and pushing
   // the toolbar's height into the canvas.
@@ -110,7 +109,7 @@ export default function WorkshopApp() {
     // A share link takes precedence over the tour, so the two never stack
     readShareFromUrl().then((encoded) => {
       if (!encoded) {
-        // First visit only; the Help button reopens it afterwards. Anyone
+        // First visit only; the ? button reopens it afterwards. Anyone
         // past the tour gets each one-line notice of a changed gesture, one
         // per load, oldest first.
         if (!hasSeenTour()) setShowTour(true)
@@ -173,6 +172,8 @@ export default function WorkshopApp() {
     if (meta.id !== projectId) switchProject(meta.id)
     setShowTour(true)
   }, [projectId, switchProject])
+
+  const clearBoard = useCallback(() => actionsRef.current?.clearBoard(), [])
 
   const dismissShare = useCallback(() => {
     clearShareFromUrl()
@@ -397,7 +398,7 @@ export default function WorkshopApp() {
   return (
     <div className="h-screen flex flex-col bg-gray-50" onDragOver={handleDragOver} onDrop={handleDrop}>
       {/* Toolbar */}
-      <div className="relative h-16 bg-white border-b border-gray-200 flex items-center gap-3 px-5 flex-shrink-0 shadow-sm">
+      <div className="relative h-16 bg-white border-b border-gray-200 flex items-center gap-3 px-5 flex-shrink-0 shadow-sm" data-testid="main-bar">
         {/* Logo / App name */}
         <div className="flex items-center gap-2">
           <div
@@ -406,12 +407,12 @@ export default function WorkshopApp() {
           >
             C
           </div>
-          <span className="text-2xl font-bold text-gray-900">CM Workshop</span>
+          <span className="hidden min-[1440px]:inline text-lg font-bold text-gray-900">CM Workshop</span>
         </div>
 
         <div className="w-px h-5 bg-gray-200 mx-1" />
 
-        {projectId && <ProjectMenu projectId={projectId} onSwitch={switchProject} />}
+        {projectId && <ProjectMenu projectId={projectId} onSwitch={switchProject} onClearBoard={clearBoard} />}
 
         <div className="w-px h-5 bg-gray-200 mx-1" />
 
@@ -582,33 +583,6 @@ export default function WorkshopApp() {
             stacked dropdown panel it would just add blank vertical space. */}
         <div className="hidden min-[1760px]:block min-[1760px]:flex-1" />
 
-        {/* Clear Board */}
-        {confirmClear ? (
-          <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
-            <span className="text-sm text-red-700 font-medium">Clear everything?</span>
-            <button
-              className="text-sm px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors font-medium"
-              onClick={() => { actionsRef.current?.clearBoard(); setConfirmClear(false) }}
-            >
-              Yes, clear
-            </button>
-            <button
-              className="text-sm px-2 py-0.5 text-gray-600 hover:text-gray-900 transition-colors"
-              onClick={() => setConfirmClear(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            className="flex items-center gap-1.5 text-base font-medium text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors border border-red-200 hover:border-red-300"
-            onClick={() => setConfirmClear(true)}
-          >
-            <Trash2 size={14} />
-            Clear Board
-          </button>
-        )}
-
         {/* Share */}
         <div className="relative" ref={shareMenuRef}>
           <button
@@ -639,16 +613,6 @@ export default function WorkshopApp() {
             </div>
           )}
         </div>
-
-        {/* Tour */}
-        <button
-          className="flex items-center gap-1.5 text-base font-medium text-gray-600 hover:text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors border border-gray-300 hover:border-blue-300"
-          onClick={openTour}
-          title="Show the intro tour"
-        >
-          <HelpCircle size={14} />
-          Help
-        </button>
 
         {/* Kind settings */}
         <button
@@ -683,6 +647,15 @@ export default function WorkshopApp() {
         </button>
 
         </div>
+
+        <button
+          className="ml-auto flex items-center justify-center w-9 h-9 rounded-full text-gray-500 hover:text-blue-700 hover:bg-blue-50 transition-colors flex-shrink-0"
+          onClick={openTour}
+          title="Help and tour"
+          aria-label="Help and tour"
+        >
+          <HelpCircle size={20} />
+        </button>
       </div>
 
       {/* Bottom-right notices stack upward so none covers another */}
