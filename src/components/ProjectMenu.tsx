@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Copy, DownloadCloud, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Copy, DownloadCloud, Eraser, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   createProject,
   deleteProject,
@@ -15,38 +15,58 @@ import { downloadAllBoards } from '@/lib/download-boards'
 interface Props {
   projectId: string
   onSwitch: (id: string) => void
+  /** Empties the open board; one undo step brings it back. */
+  onClearBoard: () => void
 }
 
-export default function ProjectMenu({ projectId, onSwitch }: Props) {
+export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props) {
   const [open, setOpen] = useState(false)
   const [projects, setProjects] = useState<ProjectMeta[]>([])
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  /** Which destructive action is asking for confirmation, if any. */
+  const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const renameInputRef = useRef<HTMLInputElement>(null)
 
   const refresh = () => setProjects(listProjects())
+  // Every way the menu opens or closes goes through here, so a confirm never
+  // outlives the menu it was asked in.
+  const setMenuOpen = (next: boolean) => {
+    setOpen(next)
+    setConfirming(null)
+  }
 
   // From localStorage after mount, not during render: this menu is in the
   // server-rendered toolbar, so a render-time read would mismatch on hydration
   // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage, see above
   useEffect(refresh, [projectId])
 
-  // Close on outside click. Capture phase, not bubble: React Flow's own
-  // pan-to-drag (d3-zoom) calls stopImmediatePropagation on a mousedown that
-  // lands on the board, so a bubble-phase window listener never sees clicks
-  // there — capture runs on the way down, before that swallow happens.
+  // Close on an outside click or Esc. Capture phase, not bubble: React Flow's
+  // own pan-to-drag (d3-zoom) calls stopImmediatePropagation on a mousedown
+  // that lands on the board, so a bubble-phase window listener never sees
+  // clicks there. Esc stops there too, so the board's own Esc handling
+  // doesn't also run while the menu is open.
   useEffect(() => {
     if (!open) return
     function onDown(e: MouseEvent) {
       if (!wrapRef.current?.contains(e.target as globalThis.Node)) {
         setOpen(false)
-        setConfirmDelete(false)
+        setConfirming(null)
       }
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+      setConfirming(null)
+    }
     window.addEventListener('mousedown', onDown, true)
-    return () => window.removeEventListener('mousedown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('mousedown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [open])
 
   useEffect(() => {
@@ -59,7 +79,7 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
   function handleNew() {
     const meta = createProject(`Untitled ${projects.length + 1}`)
     refresh()
-    setOpen(false)
+    setMenuOpen(false)
     onSwitch(meta.id)
     // Straight into renaming, so naming a fresh project doesn't require
     // closing the dropdown, reopening it, and clicking Rename. The draft
@@ -75,7 +95,7 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
   function handleDuplicate() {
     const meta = duplicateProject(projectId, `${currentName} copy`)
     refresh()
-    setOpen(false)
+    setMenuOpen(false)
     if (meta) onSwitch(meta.id)
   }
 
@@ -94,12 +114,16 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
     refresh()
   }
 
+  function handleClear() {
+    onClearBoard()
+    setMenuOpen(false)
+  }
+
   function handleDelete() {
     const remaining = projects.filter((p) => p.id !== projectId)
     deleteProject(projectId)
     refresh()
-    setConfirmDelete(false)
-    setOpen(false)
+    setMenuOpen(false)
     // Always leave a project open: fall back to the next one, or a fresh board
     onSwitch(remaining[0]?.id ?? createProject('Untitled').id)
   }
@@ -122,7 +146,7 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
       ) : (
         <button
           className="flex items-center gap-1.5 text-base font-semibold text-gray-800 hover:bg-gray-100 px-2.5 py-1.5 rounded-lg transition-colors max-w-[220px]"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setMenuOpen(!open)}
           title="Switch project"
         >
           <FolderOpen size={15} className="text-gray-400 flex-shrink-0" />
@@ -143,7 +167,7 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
                 key={p.id}
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left hover:bg-gray-50 transition-colors"
                 onClick={() => {
-                  setOpen(false)
+                  setMenuOpen(false)
                   if (p.id !== projectId) onSwitch(p.id)
                 }}
               >
@@ -169,7 +193,7 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
             </button>
             <button
               className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-              onClick={() => { setOpen(false); startRename() }}
+              onClick={() => { setMenuOpen(false); startRename() }}
             >
               <Pencil size={13} className="text-gray-400" /> Rename
             </button>
@@ -181,36 +205,39 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
             </button>
             <button
               className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-              onClick={() => { setOpen(false); downloadAllBoards() }}
+              onClick={() => { setMenuOpen(false); downloadAllBoards() }}
               title="Save every project and its board to a JSON file. Images are not included."
             >
               <DownloadCloud size={13} className="text-gray-400" /> Download all boards
             </button>
 
-            {confirmDelete ? (
-              <div className="mx-2 my-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5">
-                <p className="text-[11px] text-red-700 font-medium mb-1">
-                  Delete &ldquo;{currentName}&rdquo;?
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    className="text-[11px] px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors font-medium"
-                    onClick={handleDelete}
-                  >
-                    Delete
-                  </button>
-                  <button
-                    className="text-[11px] text-gray-600 hover:text-gray-900 transition-colors"
-                    onClick={() => setConfirmDelete(false)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
+            {confirming === 'clear' ? (
+              <Confirm
+                question={<>Clear everything on &ldquo;{currentName}&rdquo;? Undo brings it back.</>}
+                action="Yes, clear"
+                onConfirm={handleClear}
+                onCancel={() => setConfirming(null)}
+              />
             ) : (
               <button
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-red-500 hover:bg-red-50 transition-colors"
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => setConfirming('clear')}
+                title="Remove every card, sticky, image and arrow from this board"
+              >
+                <Eraser size={13} /> Clear board…
+              </button>
+            )}
+            {confirming === 'delete' ? (
+              <Confirm
+                question={<>Delete &ldquo;{currentName}&rdquo;?</>}
+                action="Delete"
+                onConfirm={handleDelete}
+                onCancel={() => setConfirming(null)}
+              />
+            ) : (
+              <button
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-red-500 hover:bg-red-50 transition-colors"
+                onClick={() => setConfirming('delete')}
               >
                 <Trash2 size={13} /> Delete project
               </button>
@@ -218,6 +245,28 @@ export default function ProjectMenu({ projectId, onSwitch }: Props) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function Confirm({ question, action, onConfirm, onCancel }: { question: ReactNode; action: string; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="mx-2 my-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5" role="alertdialog">
+      <p className="text-[11px] text-red-700 font-medium mb-1">{question}</p>
+      <div className="flex items-center gap-2">
+        <button
+          className="text-[11px] px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors font-medium"
+          onClick={onConfirm}
+        >
+          {action}
+        </button>
+        <button
+          className="text-[11px] text-gray-600 hover:text-gray-900 transition-colors"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }

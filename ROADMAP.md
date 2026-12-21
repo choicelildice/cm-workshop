@@ -8,6 +8,22 @@ rather than letting it go stale.
 
 ## Now
 
+The main menu degrades one item at a time instead of collapsing whole
+(Joe approved, Dec 2026; proposal in `cm-workshop-design/main-menu`). These
+come before Focus:
+
+- **Measured overflow into More ▾.** The bar measures itself and moves the
+  least-used items into a labelled More menu one at a time, replacing the
+  single 1760px switch to a hamburger. New content type, Find, To
+  Contentful, the project name and the ? never leave; the wordmark text,
+  then Kinds, Import, Share and Arrange do, in that order. Proven at the
+  proposal's nine widths and at 125% zoom.
+- **The tour follows items into More.** A step whose item is in More points
+  at More and says so, instead of at a hidden button.
+- **Undo and redo buttons** beside the zoom controls, sharing ⌘Z's history.
+- **Edit kinds… in Set kind**, opening the Kinds settings from where kinds
+  are used.
+
 Card interactions follow the UX Designer's "select first, then act" model
 (Joe approved, Dec 2026; proposal in `cm-workshop-design/card-interactions`):
 a click on a card selects it, a press-drag moves it, and every other action
@@ -34,6 +50,10 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- The main bar is calmer: Clear board… moved into the Project menu next to
+  Delete project, still with its own confirm and still undone by ⌘Z, and
+  Help is now a ? at the right edge. The wordmark is smaller, and its text
+  hides on windows narrower than 1440px (Dec 2026)
 - Add to a comparison while it is open: Cmd- or Shift-click another content
   type and it joins as a column on the right, selected; "Add selected" in
   the matrix adds a box-selected batch, a × takes a column out from three
@@ -192,6 +212,18 @@ sits on the selection toolbar or on a small visible control.
 
 ## Later / under consideration
 
+- **Most to least used content types** (Bill, SA). One entry count per type,
+  fetched at import with the user's say-so, ranks types in a Model panel and
+  in Find; before counts exist the ranking uses how many types reference
+  each one. Entry-level analysis (distribution, orphaned entries, update
+  history, scoring) stays with live audits over the Contentful MCP, not on
+  the canvas. Plan, and where the line falls: `cm-workshop-design/usage-and-review`.
+  The count needs Security first.
+- **A ✓ Reviewed mark on content types** (Bill, SA). Separate from Kind,
+  which keeps meaning what kind a type is (Joe's call). Set for one or many
+  types from the selection toolbar, one undo step, and stored as an optional
+  field so older boards load unchanged. A short review note and a JSON/CSV
+  review log follow it (`cm-workshop-design/usage-and-review`).
 - **Thin the card header.** Header hover keeps only emoji and rename; Kind,
   Duplicate and Delete live in the toolbar, and Enter renames the selected
   card. Joe decides after living with the one click model.

@@ -141,7 +141,7 @@ await page.mouse.click(cv.x + 30, cv.y + cv.height - 26); await page.waitForTime
 before = await positions()
 await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300)
 after = await positions()
-const stillOpen = (await page.locator('button:has-text("Clear")').count()) >= 1
+const stillOpen = (await page.locator('[data-testid="compare-matrix"]').count()) === 1
 check('e) with a comparison open, arrow keys leave the cards alone', stillOpen && ['alpha', 'beta'].every((id) => same(after[id], before[id])), { stillOpen, before: before.alpha, after: after.alpha })
 await page.keyboard.press('Escape'); await page.waitForTimeout(200)
 
