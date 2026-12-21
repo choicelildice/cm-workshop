@@ -30,16 +30,23 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
   const renameInputRef = useRef<HTMLInputElement>(null)
 
   const refresh = () => setProjects(listProjects())
+  // Every way the menu opens or closes goes through here, so a confirm never
+  // outlives the menu it was asked in.
+  const setMenuOpen = (next: boolean) => {
+    setOpen(next)
+    setConfirming(null)
+  }
 
   // From localStorage after mount, not during render: this menu is in the
   // server-rendered toolbar, so a render-time read would mismatch on hydration
   // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage, see above
   useEffect(refresh, [projectId])
 
-  // Close on outside click. Capture phase, not bubble: React Flow's own
-  // pan-to-drag (d3-zoom) calls stopImmediatePropagation on a mousedown that
-  // lands on the board, so a bubble-phase window listener never sees clicks
-  // there — capture runs on the way down, before that swallow happens.
+  // Close on an outside click or Esc. Capture phase, not bubble: React Flow's
+  // own pan-to-drag (d3-zoom) calls stopImmediatePropagation on a mousedown
+  // that lands on the board, so a bubble-phase window listener never sees
+  // clicks there. Esc stops there too, so the board's own Esc handling
+  // doesn't also run while the menu is open.
   useEffect(() => {
     if (!open) return
     function onDown(e: MouseEvent) {
@@ -48,8 +55,18 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
         setConfirming(null)
       }
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+      setConfirming(null)
+    }
     window.addEventListener('mousedown', onDown, true)
-    return () => window.removeEventListener('mousedown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('mousedown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [open])
 
   useEffect(() => {
@@ -62,7 +79,7 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
   function handleNew() {
     const meta = createProject(`Untitled ${projects.length + 1}`)
     refresh()
-    setOpen(false)
+    setMenuOpen(false)
     onSwitch(meta.id)
     // Straight into renaming, so naming a fresh project doesn't require
     // closing the dropdown, reopening it, and clicking Rename. The draft
@@ -78,7 +95,7 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
   function handleDuplicate() {
     const meta = duplicateProject(projectId, `${currentName} copy`)
     refresh()
-    setOpen(false)
+    setMenuOpen(false)
     if (meta) onSwitch(meta.id)
   }
 
@@ -99,16 +116,14 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
 
   function handleClear() {
     onClearBoard()
-    setConfirming(null)
-    setOpen(false)
+    setMenuOpen(false)
   }
 
   function handleDelete() {
     const remaining = projects.filter((p) => p.id !== projectId)
     deleteProject(projectId)
     refresh()
-    setConfirming(null)
-    setOpen(false)
+    setMenuOpen(false)
     // Always leave a project open: fall back to the next one, or a fresh board
     onSwitch(remaining[0]?.id ?? createProject('Untitled').id)
   }
@@ -131,7 +146,7 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
       ) : (
         <button
           className="flex items-center gap-1.5 text-base font-semibold text-gray-800 hover:bg-gray-100 px-2.5 py-1.5 rounded-lg transition-colors max-w-[220px]"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setMenuOpen(!open)}
           title="Switch project"
         >
           <FolderOpen size={15} className="text-gray-400 flex-shrink-0" />
@@ -152,7 +167,7 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
                 key={p.id}
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left hover:bg-gray-50 transition-colors"
                 onClick={() => {
-                  setOpen(false)
+                  setMenuOpen(false)
                   if (p.id !== projectId) onSwitch(p.id)
                 }}
               >
@@ -178,7 +193,7 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
             </button>
             <button
               className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-              onClick={() => { setOpen(false); startRename() }}
+              onClick={() => { setMenuOpen(false); startRename() }}
             >
               <Pencil size={13} className="text-gray-400" /> Rename
             </button>
@@ -190,7 +205,7 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
             </button>
             <button
               className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-              onClick={() => { setOpen(false); downloadAllBoards() }}
+              onClick={() => { setMenuOpen(false); downloadAllBoards() }}
               title="Save every project and its board to a JSON file. Images are not included."
             >
               <DownloadCloud size={13} className="text-gray-400" /> Download all boards
