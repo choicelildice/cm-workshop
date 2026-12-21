@@ -7,9 +7,12 @@
  *      menu
  *   b) Cancel leaves the board, and the stored board, intact
  *   c) Yes, clear empties the board; one undo brings back every card, sticky
- *      and arrow, and the stored board equals the one before the clear
+ *      and arrow, and the stored board equals the one before the clear; a
+ *      reload then shows the whole board, saving not paused
  *   d) Delete project is a separate button with its own confirm, and opening
- *      it closes the clear confirm (only one question at a time)
+ *      it closes the clear confirm (only one question at a time); a clear
+ *      confirm never survives the menu closing, whether by its button, Esc
+ *      or a click outside, so one click on the reopened menu clears nothing
  *   e) the ? at the right edge of the bar opens the tour
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
@@ -87,6 +90,25 @@ check('d) ...and the clear question is gone', (await menuButton('Yes, clear').co
 await page.locator('[role="alertdialog"] button:has-text("Cancel")').click(); await page.waitForTimeout(300)
 check('d) Cancel keeps the project', (await page.evaluate((id) => JSON.parse(localStorage.getItem('cm-workshop-projects')).some((p) => p.id === id), ID)) && (await counts()).nodes === 3)
 
+// d) closing the menu disarms the clear confirm, however it closes
+const closers = {
+  'the project button': () => projectMenu.click(),
+  'Esc': () => page.keyboard.press('Escape'),
+  'a click outside': () => page.locator(CANVAS).click({ position: { x: 600, y: 500 } }),
+}
+for (const [how, close] of Object.entries(closers)) {
+  await menuButton('Clear board').click(); await page.waitForTimeout(150)
+  const armed = await menuButton('Yes, clear').boundingBox()
+  await close(); await page.waitForTimeout(200)
+  check(`d) ${how} closes the menu with the clear confirm open`, (await menuButton('Delete project').count()) === 0)
+  await openMenu()
+  check(`d) ...and reopened after ${how}, it asks nothing`, (await menuButton('Yes, clear').count()) === 0 && (await menuButton('Clear board').count()) === 1)
+  await page.mouse.click(armed.x + armed.width / 2, armed.y + armed.height / 2); await page.waitForTimeout(500)
+  check(`d) ...and one click where Yes, clear was leaves the board (after ${how})`, JSON.stringify(await counts()) === JSON.stringify(full) && diff(baseline, await stored()).length === 0, await counts())
+  if (await menuButton('Yes, clear').count()) await page.locator('[role="alertdialog"] button:has-text("Cancel")').click()
+  if (!(await menuButton('Delete project').count())) await openMenu()
+}
+
 // c) Yes, clear, then undo
 await menuButton('Clear board').click(); await page.waitForTimeout(150)
 await menuButton('Yes, clear').click(); await page.waitForTimeout(800)
@@ -98,6 +120,10 @@ await page.locator(CANVAS).click({ position: { x: 600, y: 500 } }); await page.w
 await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(1000)
 check('c) one undo brings back every card, sticky and arrow', JSON.stringify(await counts()) === JSON.stringify(full), await counts())
 check('c) ...and the stored board equals the one before the clear', diff(baseline, await stored()).length === 0, diff(baseline, await stored()))
+await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
+check('c) after a reload the whole board is there', JSON.stringify(await counts()) === JSON.stringify(full), await counts())
+check('c) ...with saving not paused', (await page.locator('[data-testid="save-paused"], [data-testid="save-failed"]').count()) === 0)
+check('c) ...and the stored board still equals the one before the clear', diff(baseline, await stored()).length === 0, diff(baseline, await stored()))
 
 // e) the ? opens the tour
 const help = page.locator(`${BAR} button[title="Help and tour"]`)
