@@ -17,9 +17,11 @@ interface Props {
   onSwitch: (id: string) => void
   /** Empties the open board; one undo step brings it back. */
   onClearBoard: () => void
+  /** The widest the project name may be; the bar narrows it when short of room. */
+  maxWidth?: number
 }
 
-export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props) {
+export default function ProjectMenu({ projectId, onSwitch, onClearBoard, maxWidth = 220 }: Props) {
   const [open, setOpen] = useState(false)
   const [projects, setProjects] = useState<ProjectMeta[]>([])
   const [renaming, setRenaming] = useState(false)
@@ -145,15 +147,18 @@ export default function ProjectMenu({ projectId, onSwitch, onClearBoard }: Props
         />
       ) : (
         <button
-          className="flex items-center gap-1.5 text-base font-semibold text-gray-800 hover:bg-gray-100 px-2.5 py-1.5 rounded-lg transition-colors max-w-[220px]"
+          className={`${NAME_CLASS} text-gray-800 hover:bg-gray-100 transition-colors`}
+          style={{ maxWidth }}
           onClick={() => setMenuOpen(!open)}
           title="Switch project"
         >
-          <FolderOpen size={15} className="text-gray-400 flex-shrink-0" />
-          <span className="truncate">{currentName}</span>
-          <ChevronDown size={14} className="text-gray-400 flex-shrink-0" />
+          <NameFace name={currentName} />
         </button>
       )}
+      {/* The name's natural width, for the bar to measure */}
+      <span aria-hidden className={`${NAME_CLASS} absolute left-0 top-0 invisible pointer-events-none max-w-[220px]`} data-measure="project">
+        <NameFace name={currentName} />
+      </span>
 
       {open && (
         <div className="absolute left-0 top-full mt-1 w-72 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5">
@@ -268,5 +273,17 @@ function Confirm({ question, action, onConfirm, onCancel }: { question: ReactNod
         </button>
       </div>
     </div>
+  )
+}
+
+const NAME_CLASS = 'flex items-center gap-1.5 text-base font-semibold px-2.5 py-1.5 rounded-lg whitespace-nowrap'
+
+function NameFace({ name }: { name: string }) {
+  return (
+    <>
+      <FolderOpen size={15} className="text-gray-400 flex-shrink-0" />
+      <span className="truncate">{name}</span>
+      <ChevronDown size={14} className="text-gray-400 flex-shrink-0" />
+    </>
   )
 }
