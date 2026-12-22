@@ -34,6 +34,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Undo and redo buttons in the board's bottom-left controls, beside zoom.
+  They share Cmd-Z's history, grey out when there is nothing to undo or
+  redo, and start empty on each board (Dec 2026)
 - Add to a comparison while it is open: Cmd- or Shift-click another content
   type and it joins as a column on the right, selected; "Add selected" in
   the matrix adds a box-selected batch, a × takes a column out from three
