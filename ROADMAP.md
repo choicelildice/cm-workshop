@@ -8,12 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-The main menu degrades one item at a time instead of collapsing whole
-(Joe approved, Dec 2026; proposal in `cm-workshop-design/main-menu`). This
-comes before Focus:
-
-- **Undo and redo buttons** beside the zoom controls, sharing ⌘Z's history.
-
 Card interactions follow the UX Designer's "select first, then act" model
 (Joe approved, Dec 2026; proposal in `cm-workshop-design/card-interactions`):
 a click on a card selects it, a press-drag moves it, and every other action
@@ -40,6 +34,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Undo and redo buttons in the board's bottom-left controls, beside zoom.
+  They share Cmd-Z's history, grey out when there is nothing to undo or
+  redo, and start empty on each board (Dec 2026)
 - Fixed: Cmd- or Ctrl-Z, and Shift with it, no longer undo or redo the
   board behind an open dialog (export, import, share, kinds, or any other)
   when no field in it is focused (Dec 2026)
