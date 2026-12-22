@@ -6,6 +6,7 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  ControlButton,
   MiniMap,
   addEdge,
   useNodesState,
@@ -22,6 +23,7 @@ import {
   Edge,
 } from '@xyflow/react'
 import { toPng } from 'html-to-image'
+import { Undo2, Redo2 } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import ContentTypeNode from './nodes/ContentTypeNode'
 import ImageNode, { IMAGE_NODE_WIDTH } from './nodes/ImageNode'
@@ -266,6 +268,15 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   interface Snapshot { nodes: Node[]; edges: Edge[] }
   const undoStackRef = useRef<Snapshot[]>([])
   const redoStackRef = useRef<Snapshot[]>([])
+  // How deep each stack is, for the Undo and Redo buttons; the stacks are
+  // refs, which render can't read. Kept in step by syncHistory after every
+  // change to them. A board switch empties both stacks, so it zeroes this.
+  const [historyDepth, setHistoryDepth] = useState({ undo: 0, redo: 0, projectId })
+  if (historyDepth.projectId !== projectId) setHistoryDepth({ undo: 0, redo: 0, projectId })
+  const syncHistory = useCallback(() => {
+    const undo = undoStackRef.current.length, redo = redoStackRef.current.length
+    setHistoryDepth((h) => (h.undo === undo && h.redo === redo ? h : { ...h, undo, redo }))
+  }, [])
   // Zoom is captured alongside the position on each pointer move (rather
   // than read from the ref during render) so the ghost can be drawn at the
   // size the node will actually have on the board.
@@ -1655,7 +1666,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     if (undoStackRef.current.length > HISTORY_LIMIT) undoStackRef.current.shift()
     // Any new action invalidates the redo branch
     redoStackRef.current = []
-  }, [snapshot])
+    syncHistory()
+  }, [snapshot, syncHistory])
 
   /** Re-attaches callbacks to serialized nodes so they work after restore. */
   const rehydrate = useCallback(
@@ -1721,14 +1733,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
     if (!prev) return
     redoStackRef.current.push(snapshot())
     applySnapshot(prev)
-  }, [snapshot, applySnapshot])
+    syncHistory()
+  }, [snapshot, applySnapshot, syncHistory])
 
   const redo = useCallback(() => {
     const next = redoStackRef.current.pop()
     if (!next) return
     undoStackRef.current.push(snapshot())
     applySnapshot(next)
-  }, [snapshot, applySnapshot])
+    syncHistory()
+  }, [snapshot, applySnapshot, syncHistory])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -2476,7 +2490,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
           ))}
         </ViewportPortal>
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#e5e7eb" />
-        <Controls />
+        <Controls>
+          {/* The same history as Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z, and paused
+              with them while the sew dialog is open */}
+          <ControlButton onClick={undo} disabled={!!sewing || historyDepth.undo === 0} title="Undo (⌘Z)" aria-label="Undo">
+            <Undo2 />
+          </ControlButton>
+          <ControlButton onClick={redo} disabled={!!sewing || historyDepth.redo === 0} title="Redo (⇧⌘Z)" aria-label="Redo">
+            <Redo2 />
+          </ControlButton>
+        </Controls>
         <MiniMap
           nodeColor={(n) => (n.type === 'image' ? '#e5e7eb' : '#0f1042')}
           maskColor="rgba(255,255,255,0.7)"
