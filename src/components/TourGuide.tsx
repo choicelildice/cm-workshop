@@ -65,14 +65,17 @@ export default function TourGuide({ onClose }: Props) {
       setBox(r ? { top: r.top, left: r.left, width: r.width, height: r.height } : null)
       setInMore(viaMore)
     }
+    let frame = 0
     const onResize = () => {
       measure()
-      requestAnimationFrame(() => requestAnimationFrame(measure))
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(measure) })
     }
     measure()
     window.addEventListener('resize', onResize)
     window.addEventListener('scroll', measure, true)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', measure, true)
     }
