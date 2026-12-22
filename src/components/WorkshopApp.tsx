@@ -176,6 +176,7 @@ export default function WorkshopApp() {
   }, [projectId, switchProject])
 
   const clearBoard = useCallback(() => actionsRef.current?.clearBoard(), [])
+  const openKindSettings = useCallback(() => setShowKindSettings(true), [])
 
   const dismissShare = useCallback(() => {
     clearShareFromUrl()
@@ -886,6 +887,7 @@ export default function WorkshopApp() {
               kinds={kinds}
               onReady={handleCanvasReady}
               onSaveStatus={handleSaveStatus}
+              onEditKinds={openKindSettings}
             />
           )}
         </div>

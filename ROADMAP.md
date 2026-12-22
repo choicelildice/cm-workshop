@@ -9,12 +9,10 @@ rather than letting it go stale.
 ## Now
 
 The main menu degrades one item at a time instead of collapsing whole
-(Joe approved, Dec 2026; proposal in `cm-workshop-design/main-menu`). These
-come before Focus:
+(Joe approved, Dec 2026; proposal in `cm-workshop-design/main-menu`). This
+comes before Focus:
 
 - **Undo and redo buttons** beside the zoom controls, sharing ⌘Z's history.
-- **Edit kinds… in Set kind**, opening the Kinds settings from where kinds
-  are used.
 
 Card interactions follow the UX Designer's "select first, then act" model
 (Joe approved, Dec 2026; proposal in `cm-workshop-design/card-interactions`):
@@ -42,6 +40,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Edit kinds… at the foot of the selection toolbar's Kind menu opens the
+  Kinds settings, so a kind can be renamed, recoloured, added or removed
+  from where kinds are set (Dec 2026)
 - The tour follows the bar: a step whose item has moved into More at the
   current width spotlights More and says "(in More at this width)", and a
   resize mid-tour moves the spotlight with the item (Dec 2026)
