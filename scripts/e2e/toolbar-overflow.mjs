@@ -130,7 +130,10 @@ for (const width of WIDTHS) {
   const core = ['add-type', 'find-type', 'export'].every((id) => b.items[id] && b.items[id].right <= b.right) && b.project && b.help
   check(`b) ${width}: New content type, Find, To Contentful, the project name and the ? are in the bar`, !!core, { items: b.items, help: b.help })
   await page.locator(`${BAR} input[placeholder="New content type…"]`).fill(`Type ${width}`)
-  await page.keyboard.press('Enter'); await page.waitForTimeout(250)
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150)
+  // The placement ghost and its hint follow the pointer, so they appear once it moves over the board
+  const cv = await page.locator(CANVAS).boundingBox()
+  await page.mouse.move(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5, { steps: 4 }); await page.waitForTimeout(200)
   check(`b) ${width}: a type typed and added reaches placement`, (await page.locator('text=Click to place · Esc to cancel').count()) === 1)
   await page.keyboard.press('Escape'); await page.waitForTimeout(150)
   // c) every action exactly once
