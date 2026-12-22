@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { PlusSquare, Settings, UploadCloud, DownloadCloud, HelpCircle, Share2, Network, Image as ImageDownloadIcon, ChevronDown, Search, Menu, X } from 'lucide-react'
+import { PlusSquare, Settings, UploadCloud, DownloadCloud, HelpCircle, Share2, Network, Image as ImageDownloadIcon, ChevronDown, Search, X } from 'lucide-react'
 import FieldLibrary from '@/components/FieldLibrary'
 import ContentfulExportModal from '@/components/ContentfulExportModal'
 import ContentfulImportModal from '@/components/ContentfulImportModal'
@@ -19,6 +19,7 @@ import { clearShareFromUrl, decodeShare, readShareFromUrl, type SharePayload } f
 import { createProjectFromShare, replaceProjectFromShare } from '@/lib/projects'
 import TourGuide from '@/components/TourGuide'
 import { DEFAULT_KINDS, type KindDef } from '@/lib/field-type-meta'
+import { fitBar, DROP_ORDER, type BarFit, type Droppable } from '@/lib/bar-fit'
 
 const Canvas = dynamic(() => import('@/components/Canvas'), { ssr: false })
 
@@ -45,13 +46,14 @@ export default function WorkshopApp() {
   const actionsRef = useRef<CanvasActions | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const shareMenuRef = useRef<HTMLDivElement>(null)
-  const toolbarMenuRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  const moreMenuRef = useRef<HTMLDivElement>(null)
 
   const [typeName, setTypeName] = useState('')
-  // Below the breakpoint where the full action row stops fitting, it
-  // collapses into this single dropdown instead of wrapping and pushing
-  // the toolbar's height into the canvas.
-  const [showToolbarMenu, setShowToolbarMenu] = useState(false)
+  const [fit, setFit] = useState<BarFit>({ wordmark: true, projectMax: PROJECT_MAX, hidden: [] })
+  const [showMoreMenu, setShowMoreMenu] = useState(false)
+  // More is only open while it holds something
+  const moreOpen = showMoreMenu && fit.hidden.length > 0
   const [showCfExport, setShowCfExport] = useState(false)
   const [showCfImport, setShowCfImport] = useState(false)
   const [showTour, setShowTour] = useState(false)
@@ -254,15 +256,66 @@ export default function WorkshopApp() {
     return () => window.removeEventListener('mousedown', onDown, true)
   }, [showShareMenu])
 
-  // Same pattern for the collapsed-toolbar menu.
+  // Same pattern for More, which also closes on Esc. Esc stops there, so the
+  // board's own Esc handling doesn't also run while More is open.
   useEffect(() => {
-    if (!showToolbarMenu) return
+    if (!moreOpen) return
     function onDown(e: MouseEvent) {
-      if (!toolbarMenuRef.current?.contains(e.target as globalThis.Node)) setShowToolbarMenu(false)
+      if (!moreMenuRef.current?.contains(e.target as globalThis.Node)) setShowMoreMenu(false)
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setShowMoreMenu(false)
     }
     window.addEventListener('mousedown', onDown, true)
-    return () => window.removeEventListener('mousedown', onDown, true)
-  }, [showToolbarMenu])
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('mousedown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [moreOpen])
+
+  // Measures the bar and asks fitBar what fits. Every width it reads is a
+  // natural width (the always-shown items, and the invisible twins of the
+  // wordmark, project name and droppable items), so what it hides never
+  // changes what it measures. Re-runs when any of them, or the bar, resizes.
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const px = (v: string) => parseFloat(v) || 0
+    const width = (sel: string) => bar.querySelector(sel)?.getBoundingClientRect().width ?? 0
+    const outer = (el: Element) => {
+      const w = el.getBoundingClientRect().width
+      if (el.getAttribute('data-bar-core') === 'bare') return w
+      const cs = getComputedStyle(el)
+      return w + px(cs.marginLeft) + px(cs.marginRight)
+    }
+    const measure = () => {
+      const cs = getComputedStyle(bar)
+      const logo = bar.querySelector('[data-bar-logo]')
+      const next = fitBar({
+        available: bar.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight),
+        gap: px(cs.columnGap),
+        core: [...bar.querySelectorAll('[data-bar-core]')].map(outer),
+        wordmark: width('[data-measure="wordmark"]') + (logo ? px(getComputedStyle(logo).columnGap) : 0),
+        project: width('[data-measure="project"]'),
+        projectMin: PROJECT_MIN,
+        items: Object.fromEntries(DROP_ORDER.map((id) => [id, width(`[data-measure="${id}"]`)])) as Record<Droppable, number>,
+        more: width('[data-measure="more"]'),
+      })
+      setFit((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      // Once everything fits, More is gone, and it doesn't reopen by itself later
+      if (next.hidden.length === 0) setShowMoreMenu(false)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    bar.querySelectorAll('[data-bar-core], [data-measure]').forEach((el) => observer.observe(el))
+    return () => observer.disconnect()
+  }, [projectId])
+
+  const closeMore = useCallback(() => setShowMoreMenu(false), [])
 
   // Same pattern for the Arrange dropdown.
   useEffect(() => {
@@ -395,56 +448,68 @@ export default function WorkshopApp() {
     }
   }
 
+  /** Arrange's layouts, in its dropdown or under its heading in More. */
+  const arrangeRows = (before?: () => void) => (
+    <>
+      <MenuRow action="arrange-reference" onClick={() => { before?.(); handleArrangeByReference() }}>
+        <Network size={13} className="text-gray-400 mt-0.5 flex-shrink-0" />
+        <span>
+          By reference
+          <span className="block text-xs text-gray-400">Left to right, by what links to what</span>
+        </span>
+      </MenuRow>
+      <MenuRow action="arrange-kind" onClick={() => { before?.(); handleArrangeByKind() }}>
+        <Settings size={13} className="text-gray-400 mt-0.5 flex-shrink-0" />
+        <span>
+          By kind
+          <span className="block text-xs text-gray-400">
+            Clustered by {kinds.map((k) => k.label).join(' / ')}
+          </span>
+        </span>
+      </MenuRow>
+    </>
+  )
+  /** Share's actions, in its dropdown or under its heading in More. */
+  const shareRows = (before?: () => void) => (
+    <>
+      <MenuRow action="share-link" onClick={() => { before?.(); setShowShareMenu(false); setShowShareModal(true) }}>
+        <Share2 size={13} className="text-gray-400 mt-0.5" /> Generate share link
+      </MenuRow>
+      <MenuRow action="share-png" onClick={() => { before?.(); handleExportImage() }}>
+        <ImageDownloadIcon size={13} className="text-gray-400 mt-0.5" /> Export to PNG
+      </MenuRow>
+    </>
+  )
+
   return (
     <div className="h-screen flex flex-col bg-gray-50" onDragOver={handleDragOver} onDrop={handleDrop}>
-      {/* Toolbar */}
-      <div className="relative h-16 bg-white border-b border-gray-200 flex items-center gap-3 px-5 flex-shrink-0 shadow-sm" data-testid="main-bar">
+      {/* Toolbar. What it can show at its width is decided by fitBar from
+          the widths measured in the effect above; see lib/bar-fit. */}
+      <div
+        ref={barRef}
+        className="relative h-16 bg-white border-b border-gray-200 flex flex-nowrap items-center gap-3 px-5 flex-shrink-0 shadow-sm"
+        data-testid="main-bar"
+      >
         {/* Logo / App name */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0" data-bar-logo>
           <div
             className="w-7 h-7 rounded flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
             style={{ backgroundColor: '#1773eb' }}
+            data-bar-core
           >
             C
           </div>
-          <span className="hidden min-[1440px]:inline text-lg font-bold text-gray-900">CM Workshop</span>
+          {fit.wordmark && <span className="text-lg font-bold text-gray-900 whitespace-nowrap">CM Workshop</span>}
         </div>
 
-        <div className="w-px h-5 bg-gray-200 mx-1" />
+        <div className="w-px h-5 bg-gray-200 mx-1 flex-shrink-0" data-bar-core />
 
-        {projectId && <ProjectMenu projectId={projectId} onSwitch={switchProject} onClearBoard={clearBoard} />}
+        {projectId && <ProjectMenu projectId={projectId} onSwitch={switchProject} onClearBoard={clearBoard} maxWidth={fit.projectMax} />}
 
-        <div className="w-px h-5 bg-gray-200 mx-1" />
+        <div className="w-px h-5 bg-gray-200 mx-1 flex-shrink-0" data-bar-core />
 
-        {/* Below ~1760px the full action row no longer fits and either wraps
-            onto a second line (pushing the toolbar down into the canvas) or
-            overflows past the right edge — measured live: overflow started
-            at 1753px, so this threshold sits just under that with a little
-            margin. Not a Tailwind default breakpoint, hence the arbitrary
-            min-[] variant rather than xl:/2xl:. Below that width, hide the
-            row and offer the same actions from this button instead. */}
-        <button
-          className="min-[1760px]:hidden flex items-center justify-center w-9 h-9 rounded-lg text-gray-600 hover:text-blue-700 hover:bg-blue-50 transition-colors flex-shrink-0"
-          onClick={() => setShowToolbarMenu((v) => !v)}
-          title="More actions"
-        >
-          <Menu size={18} />
-        </button>
-
-        {/* Everything below is one block: a normal row at the threshold above
-            and up, or a dropdown panel toggled by the button above when
-            narrower. Same elements either way — only the wrapping layout
-            changes. */}
-        <div
-          ref={toolbarMenuRef}
-          className={
-            showToolbarMenu
-              ? 'absolute left-3 top-full mt-1 w-72 max-h-[calc(100vh-5rem)] overflow-y-auto flex flex-col items-stretch gap-1 bg-white border border-gray-200 rounded-xl shadow-xl p-2 z-50 min-[1760px]:static min-[1760px]:mt-0 min-[1760px]:w-auto min-[1760px]:max-h-none min-[1760px]:overflow-visible min-[1760px]:flex-row min-[1760px]:items-center min-[1760px]:gap-3 min-[1760px]:bg-transparent min-[1760px]:border-0 min-[1760px]:rounded-none min-[1760px]:shadow-none min-[1760px]:p-0 min-[1760px]:z-auto'
-              : 'hidden min-[1760px]:flex min-[1760px]:flex-row min-[1760px]:items-center min-[1760px]:gap-3'
-          }
-        >
         {/* Add Content Type */}
-        <div className="flex items-center gap-1.5" data-tour="add-type">
+        <div className="flex items-center gap-1.5 flex-shrink-0" data-tour="add-type" data-bar-core>
           <PlusSquare size={14} className="text-gray-400 flex-shrink-0" />
           <input
             type="text"
@@ -472,7 +537,7 @@ export default function WorkshopApp() {
         </div>
 
         {/* Find a content type */}
-        <div className="relative" ref={typeSearchRef} data-tour="find-type">
+        <div className="relative flex-shrink-0" ref={typeSearchRef} data-tour="find-type" data-bar-core>
           {showTypeSearch ? (
             <div className="border border-blue-400 rounded-lg px-2.5 py-1.5 w-56 flex items-center gap-1.5">
               <Search size={13} className="text-gray-400 flex-shrink-0" />
@@ -538,124 +603,133 @@ export default function WorkshopApp() {
           )}
         </div>
 
-        {/* Arrange */}
-        <div className="relative" ref={arrangeMenuRef}>
+        {!fit.hidden.includes('arrange') && (
+          <div className="relative flex-shrink-0" ref={arrangeMenuRef}>
+            <button
+              className={BAR_ITEM_CLASS.arrange}
+              onClick={() => setShowArrangeMenu((v) => !v)}
+              data-tour="arrange"
+              title="Lay out the board automatically"
+            >
+              <BarItemFace id="arrange" />
+            </button>
+            {showArrangeMenu && (
+              <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5">
+                {arrangeRows()}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!fit.hidden.includes('share') && (
+          <div className="relative flex-shrink-0" ref={shareMenuRef}>
+            <button
+              className={BAR_ITEM_CLASS.share}
+              onClick={() => setShowShareMenu((v) => !v)}
+              data-tour="share"
+              title="Share this board"
+            >
+              <BarItemFace id="share" />
+            </button>
+            {showShareMenu && (
+              <div className="absolute left-0 top-full mt-1 w-56 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5">
+                {shareRows()}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!fit.hidden.includes('kinds') && (
           <button
-            className="flex items-center gap-1.5 text-base font-semibold text-gray-800 hover:text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors border border-gray-300 hover:border-blue-300"
-            onClick={() => setShowArrangeMenu((v) => !v)}
-            data-tour="arrange"
-            title="Lay out the board automatically"
+            data-tour="kinds"
+            className={BAR_ITEM_CLASS.kinds}
+            onClick={() => setShowKindSettings(true)}
+            title="Configure content type kinds"
           >
-            <Network size={15} />
-            Arrange
-            <ChevronDown size={12} className="text-gray-400" />
+            <BarItemFace id="kinds" />
           </button>
+        )}
 
-          {showArrangeMenu && (
-            <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5">
-              <button
-                className="w-full flex items-start gap-2 px-3 py-1.5 text-sm text-left text-gray-700 hover:bg-gray-50 transition-colors"
-                onClick={handleArrangeByReference}
-              >
-                <Network size={13} className="text-gray-400 mt-0.5 flex-shrink-0" />
-                <span>
-                  By reference
-                  <span className="block text-xs text-gray-400">Left to right, by what links to what</span>
-                </span>
-              </button>
-              <button
-                className="w-full flex items-start gap-2 px-3 py-1.5 text-sm text-left text-gray-700 hover:bg-gray-50 transition-colors"
-                onClick={handleArrangeByKind}
-              >
-                <Settings size={13} className="text-gray-400 mt-0.5 flex-shrink-0" />
-                <span>
-                  By kind
-                  <span className="block text-xs text-gray-400">
-                    Clustered by {kinds.map((k) => k.label).join(' / ')}
-                  </span>
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Spacer: pushes the rest right in the horizontal row only — in the
-            stacked dropdown panel it would just add blank vertical space. */}
-        <div className="hidden min-[1760px]:block min-[1760px]:flex-1" />
-
-        {/* Share */}
-        <div className="relative" ref={shareMenuRef}>
+        {!fit.hidden.includes('import') && (
           <button
-            className="flex items-center gap-1.5 text-base font-medium text-gray-600 hover:text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors border border-gray-300 hover:border-blue-300"
-            onClick={() => setShowShareMenu((v) => !v)}
-            data-tour="share"
-            title="Share this board"
+            data-tour="import"
+            className={BAR_ITEM_CLASS.import}
+            onClick={() => setShowCfImport(true)}
           >
-            <Share2 size={14} />
-            Share
-            <ChevronDown size={12} className="text-gray-400" />
+            <BarItemFace id="import" />
           </button>
-
-          {showShareMenu && (
-            <div className="absolute left-0 top-full mt-1 w-56 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5">
-              <button
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-gray-700 hover:bg-gray-50 transition-colors"
-                onClick={() => { setShowShareMenu(false); setShowShareModal(true) }}
-              >
-                <Share2 size={13} className="text-gray-400" /> Generate share link
-              </button>
-              <button
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-gray-700 hover:bg-gray-50 transition-colors"
-                onClick={handleExportImage}
-              >
-                <ImageDownloadIcon size={13} className="text-gray-400" /> Export to PNG
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Kind settings */}
-        <button
-          data-tour="kinds"
-          className="flex items-center gap-1.5 text-base font-medium text-gray-600 hover:text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors border border-gray-300 hover:border-blue-300"
-          onClick={() => setShowKindSettings(true)}
-          title="Configure content type kinds"
-        >
-          <Settings size={14} />
-          Kinds
-        </button>
-
-        {/* Import from Contentful */}
-        <button
-          data-tour="import"
-          className="flex items-center gap-1.5 text-base font-medium text-gray-800 hover:text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors border border-gray-300 hover:border-blue-300"
-          onClick={() => setShowCfImport(true)}
-        >
-          <DownloadCloud size={14} />
-          Import
-        </button>
+        )}
 
         {/* Export to Contentful */}
         <button
           data-tour="export"
-          className="flex items-center gap-1.5 text-base font-semibold text-white px-3 py-1.5 rounded-lg transition-opacity hover:opacity-90 border border-gray-300"
+          className="flex items-center gap-1.5 text-base font-semibold text-white px-3 py-1.5 rounded-lg transition-opacity hover:opacity-90 border border-gray-300 whitespace-nowrap flex-shrink-0"
           style={{ backgroundColor: '#1773eb' }}
           onClick={() => setShowCfExport(true)}
+          data-bar-core
         >
           <UploadCloud size={14} />
           To Contentful
         </button>
 
-        </div>
+        {fit.hidden.length > 0 && (
+          <div className="relative flex-shrink-0" ref={moreMenuRef}>
+            <button
+              className={BAR_ITEM_CLASS.more}
+              onClick={() => setShowMoreMenu(!moreOpen)}
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              title="Actions that don't fit the bar at this width"
+            >
+              <BarItemFace id="more" />
+            </button>
+            {moreOpen && (
+              <div
+                className="absolute right-0 top-full mt-1 w-64 max-h-[calc(100vh-5rem)] overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5"
+                role="menu"
+                data-testid="more-menu"
+              >
+                {MORE_SECTIONS.filter((id) => fit.hidden.includes(id)).map((id) => (
+                  <div key={id} data-tour={id} className="py-0.5 border-t border-gray-100 first:border-t-0">
+                    <p className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{BAR_ITEM_LABEL[id]}</p>
+                    {id === 'arrange' && arrangeRows(closeMore)}
+                    {id === 'share' && shareRows(closeMore)}
+                    {id === 'kinds' && (
+                      <MenuRow action="kinds" onClick={() => { closeMore(); setShowKindSettings(true) }}>
+                        <Settings size={13} className="text-gray-400" /> Configure kinds…
+                      </MenuRow>
+                    )}
+                    {id === 'import' && (
+                      <MenuRow action="import" onClick={() => { closeMore(); setShowCfImport(true) }}>
+                        <DownloadCloud size={13} className="text-gray-400" /> Import from Contentful…
+                      </MenuRow>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           className="ml-auto flex items-center justify-center w-9 h-9 rounded-full text-gray-500 hover:text-blue-700 hover:bg-blue-50 transition-colors flex-shrink-0"
           onClick={openTour}
           title="Help and tour"
           aria-label="Help and tour"
+          data-bar-core="bare"
         >
           <HelpCircle size={20} />
         </button>
+
+        {/* Natural widths for fitBar, laid out but never shown */}
+        <div aria-hidden className="absolute left-0 top-0 w-0 h-0 overflow-hidden invisible flex">
+          <span data-measure="wordmark" className="text-lg font-bold whitespace-nowrap flex-shrink-0">CM Workshop</span>
+          {[...DROP_ORDER, 'more' as const].map((id) => (
+            <span key={id} data-measure={id} className={`${BAR_ITEM_CLASS[id]} flex-shrink-0`}>
+              <BarItemFace id={id} />
+            </span>
+          ))}
+        </div>
       </div>
 
       {/* Bottom-right notices stack upward so none covers another */}
@@ -834,5 +908,57 @@ export default function WorkshopApp() {
         />
       </div>
     </div>
+  )
+}
+
+/** The project name's width before the bar needs it to shrink. */
+const PROJECT_MAX = 220
+/** The project name never shrinks below this. */
+const PROJECT_MIN = 120
+
+const BAR_ITEM_BASE = 'flex items-center gap-1.5 text-base px-3 py-1.5 rounded-lg transition-colors border whitespace-nowrap'
+const BAR_ITEM_PLAIN = `${BAR_ITEM_BASE} hover:text-blue-700 hover:bg-blue-50 border-gray-300 hover:border-blue-300`
+/** Shared by each bar item and its measuring twin, so both are the same width. */
+const BAR_ITEM_CLASS: Record<Droppable | 'more', string> = {
+  arrange: `${BAR_ITEM_PLAIN} font-semibold text-gray-800`,
+  share: `${BAR_ITEM_PLAIN} font-medium text-gray-600`,
+  kinds: `${BAR_ITEM_PLAIN} font-medium text-gray-600`,
+  import: `${BAR_ITEM_PLAIN} font-medium text-gray-800`,
+  more: `${BAR_ITEM_BASE} font-medium text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100`,
+}
+const BAR_ITEM_LABEL: Record<Droppable | 'more', string> = {
+  arrange: 'Arrange', share: 'Share', kinds: 'Kinds', import: 'Import', more: 'More',
+}
+/** More lists what it holds in the order the bar shows it. */
+const MORE_SECTIONS: Droppable[] = ['arrange', 'share', 'kinds', 'import']
+
+function BarItemFace({ id }: { id: Droppable | 'more' }) {
+  const icon = {
+    arrange: <Network size={15} />,
+    share: <Share2 size={14} />,
+    kinds: <Settings size={14} />,
+    import: <DownloadCloud size={14} />,
+    more: null,
+  }[id]
+  const chevron = id === 'arrange' || id === 'share' || id === 'more'
+  return (
+    <>
+      {icon}
+      {BAR_ITEM_LABEL[id]}
+      {chevron && <ChevronDown size={12} className={id === 'more' ? 'text-blue-400' : 'text-gray-400'} />}
+    </>
+  )
+}
+
+function MenuRow({ action, onClick, children }: { action: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      role="menuitem"
+      data-action={action}
+      className="w-full flex items-start gap-2 px-3 py-1.5 text-sm text-left text-gray-700 hover:bg-gray-50 transition-colors"
+      onClick={onClick}
+    >
+      {children}
+    </button>
   )
 }

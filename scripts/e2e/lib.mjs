@@ -49,14 +49,16 @@ export async function launch() {
 }
 
 /**
- * A fresh context and page, logged in and on the board. 1920 wide because the
- * toolbar collapses into a menu under 1760px and hides the add-type input.
+ * A fresh context and page, logged in and on the board. `width` is the
+ * viewport's CSS width, 1920 unless a script asks for another: the main bar
+ * fits any width by moving items into More (toolbar-overflow.mjs proves it),
+ * and 1920 keeps every item in the bar, where the other scripts expect it.
  * `hasTouch` gives the context a touchscreen (navigator.maxTouchPoints > 0)
  * for scripts that drive the touch path; `userAgent` overrides the browser's,
  * for scripts that check a platform rule.
  */
-export async function openApp(browser, base, { acceptDownloads = false, hasTouch = false, userAgent } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, acceptDownloads, hasTouch, ...(userAgent ? { userAgent } : {}) })
+export async function openApp(browser, base, { acceptDownloads = false, hasTouch = false, userAgent, width = 1920 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height: 1080 }, acceptDownloads, hasTouch, ...(userAgent ? { userAgent } : {}) })
   const page = await context.newPage()
   await page.goto(`${base}/login`)
   if (page.url().includes('/login')) {

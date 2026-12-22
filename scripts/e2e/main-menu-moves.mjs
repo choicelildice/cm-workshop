@@ -13,6 +13,10 @@
  *      it closes the clear confirm (only one question at a time); a clear
  *      confirm never survives the menu closing, whether by its button, Esc
  *      or a click outside, so one click on the reopened menu clears nothing
+ *   f) switching project with the clear confirm open leaves nothing armed:
+ *      one click where Yes, clear was leaves the newly opened board alone
+ *   g) Clear board… on an empty board empties nothing more, raises no
+ *      banner, and undo leaves it empty
  *   e) the ? at the right edge of the bar opens the tour
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
@@ -38,7 +42,12 @@ const check = (name, cond, extra) => {
 }
 await page.evaluate((id) => {
   const f = (fid, name, type = 'text') => ({ id: fid, name, type, required: false, isArray: false })
-  localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: 'Menu moves', updatedAt: 1 }]))
+  localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: 'Menu moves', updatedAt: 3 }, { id: 'other', name: 'Other board', updatedAt: 2 }, { id: 'empty', name: 'Empty board', updatedAt: 1 }]))
+  localStorage.setItem('cm-workshop-project-other', JSON.stringify({ nodes: [
+    { id: 'o1', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Other type', fields: [f('t', 'Title')] } },
+    { id: 'o2', type: 'sticky', position: { x: 400, y: 0 }, width: 200, height: 150, data: { text: 'other note', color: '#FFCEE0' } },
+  ], edges: [] }))
+  localStorage.setItem('cm-workshop-project-empty', JSON.stringify({ nodes: [], edges: [] }))
   localStorage.setItem(`cm-workshop-project-${id}`, JSON.stringify({ nodes: [
     { id: 'post', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Post', fields: [f('title', 'Title'), f('author', 'Author', 'reference')] } },
     { id: 'person', type: 'contentType', position: { x: 400, y: 0 }, data: { label: 'Person', fields: [f('name', 'Name')] } },
@@ -51,7 +60,7 @@ await page.evaluate((id) => {
 }, ID)
 await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
 
-const stored = () => page.evaluate((id) => JSON.parse(localStorage.getItem(`cm-workshop-project-${id}`)), ID)
+const stored = (id = ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`cm-workshop-project-${id}`)), id)
 const counts = () => page.evaluate(() => ({ nodes: document.querySelectorAll('.react-flow__node').length, edges: document.querySelectorAll('.react-flow__edge').length }))
 /** Paths at which two stored boards differ, for a failing check's report. */
 const diff = (x, y, at = '') => {
@@ -126,6 +135,36 @@ await page.reload(); await page.waitForSelector(CANVAS); await page.waitForTimeo
 check('c) after a reload the whole board is there', JSON.stringify(await counts()) === JSON.stringify(full), await counts())
 check('c) ...with saving not paused', (await page.locator('[data-testid="save-paused"], [data-testid="save-failed"]').count()) === 0)
 check('c) ...and the stored board still equals the one before the clear', diff(baseline, await stored()).length === 0, diff(baseline, await stored()))
+
+// f) a project switch with the clear confirm open
+await openMenu()
+await menuButton('Clear board').click(); await page.waitForTimeout(150)
+const armedAt = await menuButton('Yes, clear').boundingBox()
+await menuButton('Other board').click(); await page.waitForTimeout(1500)
+check('f) choosing another project with the clear confirm open closes the menu', (await menuButton('New project').count()) === 0)
+const otherBefore = await stored('other')
+const otherCounts = await counts()
+check('f) ...and opens that board', otherCounts.nodes === 2, otherCounts)
+await openMenu()
+check('f) reopened on the new board, the menu asks nothing', (await menuButton('Yes, clear').count()) === 0 && (await menuButton('Clear board').count()) === 1)
+await page.mouse.click(armedAt.x + armedAt.width / 2, armedAt.y + armedAt.height / 2); await page.waitForTimeout(600)
+check('f) ...and one click where Yes, clear was leaves the new board and its stored copy alone', JSON.stringify(await counts()) === JSON.stringify(otherCounts) && diff(otherBefore, await stored('other')).length === 0, { counts: await counts(), diff: diff(otherBefore, await stored('other')) })
+if (await page.locator('[role="alertdialog"]').count()) await page.locator('[role="alertdialog"] button:has-text("Cancel")').click()
+if (!(await menuButton('New project').count())) await openMenu()
+
+// g) Clear board… on an empty board
+await menuButton('Empty board').click(); await page.waitForTimeout(1500)
+check('g) the empty board opens empty', (await counts()).nodes === 0)
+await openMenu()
+await menuButton('Clear board').click(); await page.waitForTimeout(150)
+await menuButton('Yes, clear').click(); await page.waitForTimeout(800)
+const emptyAfter = await stored('empty')
+check('g) clearing an empty board leaves it empty, stored and shown', (await counts()).nodes === 0 && emptyAfter.nodes.length === 0 && emptyAfter.edges.length === 0, emptyAfter)
+check('g) ...with no banner', (await page.locator('[data-testid="save-paused"], [data-testid="save-failed"]').count()) === 0)
+await page.locator(CANVAS).click({ position: { x: 600, y: 500 } }); await page.waitForTimeout(150)
+await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(800)
+check('g) ...and undo leaves it empty', (await counts()).nodes === 0 && (await stored('empty')).nodes.length === 0)
+check('g) the other boards are untouched', diff(otherBefore, await stored('other')).length === 0 && diff(baseline, await stored()).length === 0)
 
 // e) the ? opens the tour
 const help = page.locator(`${BAR} button[title="Help and tour"]`)

@@ -12,12 +12,6 @@ The main menu degrades one item at a time instead of collapsing whole
 (Joe approved, Dec 2026; proposal in `cm-workshop-design/main-menu`). These
 come before Focus:
 
-- **Measured overflow into More ▾.** The bar measures itself and moves the
-  least-used items into a labelled More menu one at a time, replacing the
-  single 1760px switch to a hamburger. New content type, Find, To
-  Contentful, the project name and the ? never leave; the wordmark text,
-  then Kinds, Import, Share and Arrange do, in that order. Proven at the
-  proposal's nine widths and at 125% zoom.
 - **The tour follows items into More.** A step whose item is in More points
   at More and says so, instead of at a hidden button.
 - **Undo and redo buttons** beside the zoom controls, sharing ⌘Z's history.
@@ -50,6 +44,11 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- The main bar fits every common window instead of collapsing into a ☰
+  under 1760px. It measures itself and gives way one item at a time: the
+  wordmark text, then the project name shrinks, then Kinds, Import, Share
+  and Arrange move into a labelled More menu, in that order. New content
+  type, Find, To Contentful, the project name and the ? never leave (Dec 2026)
 - The main bar is calmer: Clear board… moved into the Project menu next to
   Delete project, still with its own confirm and still undone by ⌘Z, and
   Help is now a ? at the right edge. The wordmark is smaller, and its text
