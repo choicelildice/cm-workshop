@@ -17,6 +17,8 @@ const PAD = 6
 export default function TourGuide({ onClose }: Props) {
   const [i, setI] = useState(0)
   const [box, setBox] = useState<Box | null>(null)
+  /** The step's item has moved into the bar's More menu at this width. */
+  const [inMore, setInMore] = useState(false)
   const [cardH, setCardH] = useState(0)
   const cardRef = useRef<HTMLDivElement>(null)
 
@@ -32,28 +34,46 @@ export default function TourGuide({ onClose }: Props) {
   // a stale position first. The box is state set from inside the effect on
   // purpose: it comes from getBoundingClientRect, which only exists after
   // layout.
+  //
+  // A target with no size counts as absent. An absent target that the bar's
+  // More menu holds at this width spotlights More instead; any other absent
+  // target (e.g. an empty board) gets a centred card. The target is looked up
+  // again on every measure, since a resize can move an item into or out of
+  // More, which the bar settles a frame after the resize event.
   /* eslint-disable react-hooks/set-state-in-effect -- measured from the DOM, see above */
   useLayoutEffect(() => {
-    if (!step.target) {
+    const target = step.target
+    if (!target) {
       setBox(null)
+      setInMore(false)
       return
     }
-    const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`)
-    if (!el) {
-      // A target can be absent (e.g. an empty board): fall back to a centred
-      // card rather than pointing at nothing.
-      setBox(null)
-      return
+    const sized = (el: Element | null) => {
+      const r = el?.getBoundingClientRect()
+      return r && r.width > 0 && r.height > 0 ? r : null
     }
     const measure = () => {
-      const r = el.getBoundingClientRect()
-      setBox({ top: r.top, left: r.left, width: r.width, height: r.height })
+      let r = sized(document.querySelector(`[data-tour="${target}"]`))
+      let viaMore = false
+      if (!r) {
+        const more = document.querySelector('[data-tour="more"]')
+        if (more?.getAttribute('data-more-holds')?.split(' ').includes(target)) {
+          r = sized(more)
+          viaMore = !!r
+        }
+      }
+      setBox(r ? { top: r.top, left: r.left, width: r.width, height: r.height } : null)
+      setInMore(viaMore)
+    }
+    const onResize = () => {
+      measure()
+      requestAnimationFrame(() => requestAnimationFrame(measure))
     }
     measure()
-    window.addEventListener('resize', measure)
+    window.addEventListener('resize', onResize)
     window.addEventListener('scroll', measure, true)
     return () => {
-      window.removeEventListener('resize', measure)
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', measure, true)
     }
   }, [step.target, i])
@@ -151,6 +171,7 @@ export default function TourGuide({ onClose }: Props) {
           />
           {/* Ring around the target */}
           <div
+            data-testid="tour-ring"
             style={{
               position: 'fixed',
               top: box.top - PAD,
@@ -171,6 +192,7 @@ export default function TourGuide({ onClose }: Props) {
       {/* Card */}
       <div
         ref={cardRef}
+        data-testid="tour-card"
         className="fixed bg-white rounded-xl shadow-2xl p-4"
         style={{ ...cardStyle(), pointerEvents: 'auto' }}
       >
@@ -186,7 +208,10 @@ export default function TourGuide({ onClose }: Props) {
           Step {i + 1} of {TOUR_STEPS.length}
         </p>
         <h3 className="text-sm font-bold text-gray-900 mb-1.5 pr-5">{step.title}</h3>
-        <p className="text-xs text-gray-600 leading-relaxed mb-4">{step.body}</p>
+        <p className="text-xs text-gray-600 leading-relaxed mb-4">
+          {step.body}
+          {inMore && <span className="block mt-1 text-gray-400">(in More at this width)</span>}
+        </p>
 
         <div className="flex items-center justify-between">
           {/* Progress dots double as direct navigation */}
