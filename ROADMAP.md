@@ -12,8 +12,6 @@ The main menu degrades one item at a time instead of collapsing whole
 (Joe approved, Dec 2026; proposal in `cm-workshop-design/main-menu`). These
 come before Focus:
 
-- **The tour follows items into More.** A step whose item is in More points
-  at More and says so, instead of at a hidden button.
 - **Undo and redo buttons** beside the zoom controls, sharing ⌘Z's history.
 - **Edit kinds… in Set kind**, opening the Kinds settings from where kinds
   are used.
@@ -44,6 +42,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- The tour follows the bar: a step whose item has moved into More at the
+  current width spotlights More and says "(in More at this width)", and a
+  resize mid-tour moves the spotlight with the item (Dec 2026)
 - The main bar fits every common window instead of collapsing into a ☰
   under 1760px. It measures itself and gives way one item at a time: the
   wordmark text, then the project name shrinks, then Kinds, Import, Share

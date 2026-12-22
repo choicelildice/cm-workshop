@@ -679,6 +679,8 @@ export default function WorkshopApp() {
               onClick={() => setShowMoreMenu(!moreOpen)}
               aria-haspopup="menu"
               aria-expanded={moreOpen}
+              data-tour="more"
+              data-more-holds={fit.hidden.join(' ')}
               title="Actions that don't fit the bar at this width"
             >
               <BarItemFace id="more" />
