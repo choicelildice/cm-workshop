@@ -34,6 +34,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Edit kinds… at the foot of the selection toolbar's Kind menu opens the
+  Kinds settings, so a kind can be renamed, recoloured, added or removed
+  from where kinds are set (Dec 2026)
 - Add to a comparison while it is open: Cmd- or Shift-click another content
   type and it joins as a column on the right, selected; "Add selected" in
   the matrix adds a box-selected batch, a × takes a column out from three

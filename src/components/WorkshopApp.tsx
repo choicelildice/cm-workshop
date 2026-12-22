@@ -174,6 +174,8 @@ export default function WorkshopApp() {
     setShowTour(true)
   }, [projectId, switchProject])
 
+  const openKindSettings = useCallback(() => setShowKindSettings(true), [])
+
   const dismissShare = useCallback(() => {
     clearShareFromUrl()
     setIncoming(null)
@@ -837,6 +839,7 @@ export default function WorkshopApp() {
               kinds={kinds}
               onReady={handleCanvasReady}
               onSaveStatus={handleSaveStatus}
+              onEditKinds={openKindSettings}
             />
           )}
         </div>
