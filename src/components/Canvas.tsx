@@ -65,6 +65,8 @@ interface CanvasProps {
    * follows a clean load or a successful save and clears either.
    */
   onSaveStatus?: (status: SaveStatus) => void
+  /** Opens the Kinds settings; offered at the foot of the toolbar's Set kind menu. */
+  onEditKinds?: () => void
   onReady: (actions: {
     addContentType: (name: string) => void
     addImageNode: (file: File) => void
@@ -228,7 +230,7 @@ const nodeTypes = {
   sticky: StickyNode,
 }
 
-export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: CanvasProps) {
+export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEditKinds }: CanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
   // Always-current nodes and edges, so handlers and the image effect can read
@@ -2435,6 +2437,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
             referencedById={incomingTraceId}
             onReferencedBy={handleTraceIncoming}
             onSetKind={setKindForTypes}
+            onEditKinds={onEditKinds}
             onDuplicate={duplicateTypes}
             onDelete={deleteSelection}
             onSew={sewImages}
