@@ -21,7 +21,8 @@
  *   e) with everything in More, each item works (Kinds and Import open their
  *      dialogs, Share opens its link dialog and exports a PNG, Arrange moves
  *      the cards), and More closes after a choice, on Esc and on a click
- *      outside
+ *      outside; left open while the window widens until it empties, it
+ *      comes back closed when the window narrows again
  *
  * Lines starting MEASURE report the widths at which each step happens.
  *
@@ -230,6 +231,11 @@ if (narrow !== null) {
   await page.locator(MORE_BUTTON).click(); await page.waitForTimeout(150)
   await clickOutside()
   check('e) a click outside closes More', await moreClosed())
+  await page.locator(MORE_BUTTON).click(); await page.waitForTimeout(150)
+  await setWidth(1920)
+  check('e) widening until everything fits takes More away', (await page.locator(MORE_BUTTON).count()) === 0)
+  await setWidth(narrow)
+  check('e) ...and narrowing again brings More back closed, not reopened', (await page.locator(MORE_BUTTON).count()) === 1 && await moreClosed())
 }
 
 await browser.close()
