@@ -52,7 +52,7 @@ export default function WorkshopApp() {
   const [typeName, setTypeName] = useState('')
   const [fit, setFit] = useState<BarFit>({ wordmark: true, projectMax: PROJECT_MAX, hidden: [] })
   const [showMoreMenu, setShowMoreMenu] = useState(false)
-  // More closes by itself once the bar has room for everything again
+  // More is only open while it holds something
   const moreOpen = showMoreMenu && fit.hidden.length > 0
   const [showCfExport, setShowCfExport] = useState(false)
   const [showCfImport, setShowCfImport] = useState(false)
@@ -305,6 +305,8 @@ export default function WorkshopApp() {
         more: width('[data-measure="more"]'),
       })
       setFit((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      // Once everything fits, More is gone, and it doesn't reopen by itself later
+      if (next.hidden.length === 0) setShowMoreMenu(false)
     }
     measure()
     const observer = new ResizeObserver(measure)
