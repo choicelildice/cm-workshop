@@ -34,6 +34,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Fixed: Cmd- or Ctrl-Z, and Shift with it, no longer undo or redo the
+  board behind an open dialog (export, import, share, kinds, or any other)
+  when no field in it is focused (Dec 2026)
 - Add to a comparison while it is open: Cmd- or Shift-click another content
   type and it joins as a column on the right, selected; "Add selected" in
   the matrix adds a box-selected batch, a × takes a column out from three
