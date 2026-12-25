@@ -222,6 +222,13 @@ function takenByBox(nodes: Node[], box: { x: number; y: number; width: number; h
   }), box))
 }
 
+/**
+ * Whether a dialog covers the board. Every dialog and the tour render a fixed,
+ * full-screen root, so this holds for any of them without naming each one;
+ * board keys stand down while it does.
+ */
+const dialogOpen = () => !!document.querySelector('.fixed.inset-0')
+
 const nodeTypes = {
   contentType: ContentTypeNode,
   image: ImageNode,
@@ -1741,9 +1748,10 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return
       }
 
-      // The sew dialog is arranging pieces that are still on the board;
-      // changing the board under it would leave it holding stale pieces
-      if (sewing) return
+      // An open dialog keeps the key, even with no field focused: undo would
+      // change the board out of sight, and the sew dialog would be left
+      // holding stale pieces
+      if (sewing || dialogOpen()) return
 
       e.preventDefault()
       if (e.shiftKey) redo()
@@ -1931,8 +1939,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
   // 20px with Shift, as React Flow nudges from a focused card (that path
   // calls preventDefault, so it is not moved twice). Focus on anything but
   // the page or the board itself keeps the key, and so does any open
-  // overlay: the comparison panel, or a dialog (every one has a fixed,
-  // full-screen root, which also covers a click on a dialog's text).
+  // overlay: the comparison panel, or a dialog.
   useEffect(() => {
     const STEP: Record<string, { x: number; y: number }> = {
       ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
@@ -1941,7 +1948,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus }: Canv
       const dir = STEP[e.key]
       if (!dir || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       if (sewing || placement || addFieldTarget || pendingDelete || compareShown) return
-      if (document.querySelector('.fixed.inset-0')) return
+      if (dialogOpen()) return
       const t = e.target as HTMLElement | null
       if (t && t !== document.body && !(t.classList.contains('react-flow') || t.classList.contains('react-flow__pane'))) return
       const movable = (n: Node) => !!n.selected && n.draggable !== false
