@@ -40,6 +40,9 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Fixed: Cmd- or Ctrl-Z, and Shift with it, no longer undo or redo the
+  board behind an open dialog (export, import, share, kinds, or any other)
+  when no field in it is focused (Dec 2026)
 - Edit kinds… at the foot of the selection toolbar's Kind menu opens the
   Kinds settings, so a kind can be renamed, recoloured, added or removed
   from where kinds are set (Dec 2026)
