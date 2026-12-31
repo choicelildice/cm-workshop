@@ -19,6 +19,8 @@
  *      the order Kinds, Import, Share, Arrange; widening empties it again
  *   f) at 1280 and 1512 no dropdown or menu reaches past the window
  *   g) the stored board is unchanged by all of the above
+ *   i) at 1024 on a board with a very long name, the bar is still one row,
+ *      the name is cut to fit, and Undo and Redo keep their place
  *   e) with everything in More, each item works (Kinds and Import open their
  *      dialogs, Share opens its link dialog and exports a PNG, Arrange moves
  *      the cards), and More closes after a choice, on Esc and on a click
@@ -56,10 +58,14 @@ const check = (name, cond, extra) => {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && extra !== undefined ? `  [${JSON.stringify(extra)}]` : ''}`)
   if (!cond) fails.push(name)
 }
-await page.evaluate((id) => {
+const LONG_NAME = 'Ring global product catalogue and editorial content model for EMEA and APAC'
+await page.evaluate(({ id, LONG_NAME }) => {
   const f = (fid, name, type = 'text') => ({ id: fid, name, type, required: false, isArray: false })
   // A typical project name, about 200px in the bar
-  localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: 'Acme customer content model', updatedAt: 1 }]))
+  localStorage.setItem('cm-workshop-projects', JSON.stringify([{ id, name: 'Acme customer content model', updatedAt: 2 }, { id: 'long-name', name: LONG_NAME, updatedAt: 1 }]))
+  localStorage.setItem('cm-workshop-project-long-name', JSON.stringify({ nodes: [
+    { id: 'l1', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Long', fields: [] } },
+  ], edges: [] }))
   localStorage.setItem(`cm-workshop-project-${id}`, JSON.stringify({ nodes: [
     { id: 'post', type: 'contentType', position: { x: 0, y: 0 }, data: { label: 'Post', fields: [f('title', 'Title'), f('author', 'Author', 'reference')] } },
     { id: 'person', type: 'contentType', position: { x: 900, y: 600 }, data: { label: 'Person', fields: [f('name', 'Name')] } },
@@ -69,7 +75,7 @@ await page.evaluate((id) => {
   localStorage.setItem('cm-workshop-tour-seen', '1')
   localStorage.setItem('cm-workshop-nav-hint-seen', '1')
   localStorage.setItem('cm-workshop-cards-hint-seen', '1')
-}, ID)
+}, { id: ID, LONG_NAME })
 await page.setViewportSize({ width: 1920, height: HEIGHT })
 await page.goto(base + '/'); await page.waitForSelector(CANVAS); await page.waitForTimeout(1500)
 
@@ -244,6 +250,18 @@ if (narrow !== null) {
   await setWidth(narrow)
   check('e) ...and narrowing again brings More back closed, not reopened', (await page.locator(MORE_BUTTON).count()) === 1 && await moreClosed())
 }
+
+// i) a very long project name at 1024
+await setWidth(1920)
+await page.locator('button[title="Switch project"]').click(); await page.waitForTimeout(150)
+await page.locator(`button:has-text("${LONG_NAME.slice(0, 30)}")`).first().click(); await page.waitForTimeout(1500)
+await setWidth(1024)
+b = await bar()
+console.log(`MEASURE 1024, long name: project ${Math.round(b.project?.width ?? 0)} of ${Math.round(b.project?.natural ?? 0)}px, in More: ${hidden(b).join(', ') || 'nothing'}`)
+check('i) 1024 with a long name: the bar is one 64px row with nothing past its right edge', b.height === 64 && b.scrollWidth <= b.clientWidth && b.maxRight <= b.right + 0.5, { height: b.height, scroll: b.scrollWidth, client: b.clientWidth, maxRight: b.maxRight, right: b.right })
+check('i) ...the name is cut to fit', !!b.project && b.project.width < b.project.natural, b.project)
+const pinnedLong = b.undo && b.redo && b.project && b.items['add-type'] && b.undo.x > b.project.right && b.redo.right < b.items['add-type'].x
+check('i) ...and Undo and Redo sit between the name and New content type', !!pinnedLong, { project: b.project, undo: b.undo, redo: b.redo, add: b.items['add-type'] })
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')

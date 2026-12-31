@@ -29,6 +29,12 @@
  *   j) with the sew dialog open, both buttons are disabled and covered: a
  *      click where Undo sits cancels the dialog, Cmd/Ctrl+Z does nothing, and
  *      the board is as it was
+ *   k) a switch to another board while Redo is available disables both, and
+ *      switching back does not bring the redo back
+ *   l) after a click on Undo, cards box-selected on the board move with the
+ *      arrow keys
+ *   m) on a Mac the tooltips read "Undo ⌘Z" and "Redo ⇧⌘Z", and the
+ *      buttons announce Meta+Z and Shift+Meta+Z as their shortcuts
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3124 npm run start &
@@ -136,6 +142,8 @@ const tips = await page.evaluate(({ UNDO, REDO }) => {
   const mac = navigator.userAgent.includes('Mac')
   return { mac, undo: document.querySelector(UNDO).title, redo: document.querySelector(REDO).title }
 }, { UNDO, REDO })
+const keys = await page.evaluate(({ UNDO, REDO }) => [document.querySelector(UNDO).getAttribute('aria-keyshortcuts'), document.querySelector(REDO).getAttribute('aria-keyshortcuts')], { UNDO, REDO })
+check('a) the buttons announce their shortcuts for this platform', JSON.stringify(keys) === JSON.stringify(tips.mac ? ['Meta+Z', 'Shift+Meta+Z'] : ['Control+Z', 'Control+Shift+Z']), keys)
 check('a) the tooltips name the shortcuts for this platform', tips.undo === (tips.mac ? 'Undo ⌘Z' : 'Undo Ctrl+Z') && tips.redo === (tips.mac ? 'Redo ⇧⌘Z' : 'Redo Ctrl+Shift+Z'), tips)
 check('a) both are disabled on a freshly opened board', same(await enabled(), { undo: false, redo: false }), await enabled())
 
@@ -263,6 +271,42 @@ if ((await sewButton.count()) === 1) {
 } else {
   check('j) box-selecting both images offers Sew', false)
 }
+
+// k) a board switch with Redo available
+await switchTo('Undo redo')
+await drag('post', 80, 50)
+await page.locator(UNDO).click(); await settle()
+check('k) after a move and an undo, Redo is available', same(await enabled(), { undo: false, redo: true }), await enabled())
+await switchTo('Other board')
+check('k) on another board both are disabled', same(await enabled(), { undo: false, redo: false }), await enabled())
+await switchTo('Undo redo')
+check('k) back on the first board Redo is not available again', same(await enabled(), { undo: false, redo: false }), await enabled())
+
+// l) the arrow keys after a click on Undo
+await drag('post', 80, 50)
+await page.locator(UNDO).click(); await settle()
+const focusAfterUndo = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)
+const p0 = await page.locator(node('post')).boundingBox(), q0 = await page.locator(node('page')).boundingBox()
+const lowest = Math.max(p0.y + p0.height, q0.y + q0.height)
+await page.mouse.move(Math.max(p0.x + p0.width, q0.x + q0.width) + 30, lowest + 30); await page.mouse.down()
+await page.mouse.move(Math.min(p0.x, q0.x) - 30, Math.min(p0.y, q0.y) - 30, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300)
+const selected = await page.locator('.react-flow__node.selected').count()
+check('l) a box drag after the Undo click selects both cards', selected === 2, selected)
+const focusAfterBox = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)
+const before = { post: await at('post'), page: await at('page') }
+await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await settle()
+const after = { post: await at('post'), page: await at('page') }
+check('l) ArrowRight moves both selected cards right', after.post.x > before.post.x && after.page.x > before.page.x && after.post.y === before.post.y, { before, after, focusAfterUndo, focusAfterBox })
+
+// m) the Mac's shortcut text, in a context that reports a Mac
+const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+const mac = await openApp(browser, base, { userAgent: MAC_UA })
+const macTips = await mac.page.evaluate(({ UNDO, REDO }) => {
+  const u = document.querySelector(UNDO), r = document.querySelector(REDO)
+  return { undo: u?.title, redo: r?.title, undoKeys: u?.getAttribute('aria-keyshortcuts'), redoKeys: r?.getAttribute('aria-keyshortcuts') }
+}, { UNDO, REDO })
+check('m) on a Mac the tooltips read Undo ⌘Z and Redo ⇧⌘Z', macTips.undo === 'Undo ⌘Z' && macTips.redo === 'Redo ⇧⌘Z', macTips)
+check('m) ...and the shortcuts announced are Meta+Z and Shift+Meta+Z', macTips.undoKeys === 'Meta+Z' && macTips.redoKeys === 'Shift+Meta+Z', macTips)
 
 await browser.close()
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL PASS')
