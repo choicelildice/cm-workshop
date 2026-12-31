@@ -27,6 +27,7 @@ import ContentTypeNode from './nodes/ContentTypeNode'
 import ImageNode, { IMAGE_NODE_WIDTH } from './nodes/ImageNode'
 import StickyNode from './nodes/StickyNode'
 import AddFieldModal from './AddFieldModal'
+import { isMac } from '@/lib/platform'
 import { ContentField, ContentTypeNodeData, ImageNodeData, SewnPiece, StickyNodeData } from '@/lib/types'
 import { migrateFieldType, type ContentTypeKind, type KindDef } from '@/lib/field-type-meta'
 import { saveImage, loadImage, deleteImages, listImageIds } from '@/lib/image-store'
@@ -126,9 +127,9 @@ const STICKY_SIZE = 200
 /**
  * Held during a click, any of these adds the card to the selection or removes
  * it, as in Miro. Not Control on a Mac, where Ctrl-click is a right-click and
- * sends no click. Detected as React Flow detects a Mac for its own defaults.
+ * sends no click.
  */
-const MULTI_SELECT_KEYS = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
+const MULTI_SELECT_KEYS = isMac()
   ? ['Shift', 'Meta']
   : ['Shift', 'Meta', 'Control']
 /** A click that adds to the selection, by the same keys React Flow tests for multi-select. */

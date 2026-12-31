@@ -19,6 +19,7 @@ import { clearShareFromUrl, decodeShare, readShareFromUrl, type SharePayload } f
 import { createProjectFromShare, replaceProjectFromShare } from '@/lib/projects'
 import TourGuide from '@/components/TourGuide'
 import { DEFAULT_KINDS, type KindDef } from '@/lib/field-type-meta'
+import { isMac } from '@/lib/platform'
 import { fitBar, DROP_ORDER, type BarFit, type Droppable } from '@/lib/bar-fit'
 
 const Canvas = dynamic(() => import('@/components/Canvas'), { ssr: false })
@@ -199,7 +200,7 @@ export default function WorkshopApp() {
     actionsRef.current = actions
   }, [])
   const [history, setHistory] = useState({ canUndo: false, canRedo: false })
-  const isMac = useSyncExternalStore(subscribeNever, isMacPlatform, () => true)
+  const mac = useSyncExternalStore(subscribeNever, isMac, () => true)
 
   // Canvas reports a board that did not load intact (saving paused) or a save
   // that storage refused (board on screen newer than the stored copy). Either
@@ -519,9 +520,9 @@ export default function WorkshopApp() {
             className={HISTORY_BUTTON_CLASS}
             onClick={() => actionsRef.current?.undo()}
             disabled={!history.canUndo}
-            title={`Undo ${isMac ? '⌘Z' : 'Ctrl+Z'}`}
+            title={`Undo ${mac ? '⌘Z' : 'Ctrl+Z'}`}
             aria-label="Undo"
-            aria-keyshortcuts={isMac ? 'Meta+Z' : 'Control+Z'}
+            aria-keyshortcuts={mac ? 'Meta+Z' : 'Control+Z'}
           >
             <Undo2 size={18} />
           </button>
@@ -529,9 +530,9 @@ export default function WorkshopApp() {
             className={HISTORY_BUTTON_CLASS}
             onClick={() => actionsRef.current?.redo()}
             disabled={!history.canRedo}
-            title={`Redo ${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'}`}
+            title={`Redo ${mac ? '⇧⌘Z' : 'Ctrl+Shift+Z'}`}
             aria-label="Redo"
-            aria-keyshortcuts={isMac ? 'Shift+Meta+Z' : 'Control+Shift+Z'}
+            aria-keyshortcuts={mac ? 'Shift+Meta+Z' : 'Control+Shift+Z'}
           >
             <Redo2 size={18} />
           </button>
@@ -953,8 +954,6 @@ const PROJECT_MIN = 120
 const HISTORY_BUTTON_CLASS = 'flex items-center justify-center w-9 h-9 rounded-lg border border-gray-300 text-gray-600 transition-colors enabled:hover:text-blue-700 enabled:hover:bg-blue-50 enabled:hover:border-blue-300 disabled:opacity-40'
 /** The platform never changes while the page is open, so there is nothing to subscribe to. */
 const subscribeNever = () => () => {}
-/** Detected as Canvas detects a Mac for its click modifiers. */
-const isMacPlatform = () => navigator.userAgent.includes('Mac')
 
 const BAR_ITEM_BASE = 'flex items-center gap-1.5 text-base px-3 py-1.5 rounded-lg transition-colors border whitespace-nowrap'
 const BAR_ITEM_PLAIN = `${BAR_ITEM_BASE} hover:text-blue-700 hover:bg-blue-50 border-gray-300 hover:border-blue-300`
