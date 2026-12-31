@@ -245,6 +245,11 @@ function takenByBox(nodes: Node[], box: { x: number; y: number; width: number; h
  */
 const dialogOpen = () => !!document.querySelector('.fixed.inset-0')
 
+/** `edges` with every edge that touches one of `faded` drawn at 0.1. */
+function fadeEdgesTouching(edges: Edge[], faded: Set<string>): Edge[] {
+  return edges.map((e) => (faded.has(e.source) || faded.has(e.target) ? { ...e, style: { ...e.style, opacity: 0.1 } } : e))
+}
+
 const nodeTypes = {
   contentType: ContentTypeNode,
   image: ImageNode,
@@ -2272,8 +2277,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
     }
   })()
 
-  const boardTypeIds = nodes.filter((n) => n.type === 'contentType').map((n) => n.id)
-  const focusView = focus && focus.projectId === projectId ? viewFocus(boardTypeIds, focus.outside) : null
+  const focusView = focus && focus.projectId === projectId
+    ? viewFocus(nodes.filter((n) => n.type === 'contentType').map((n) => n.id), focus.outside)
+    : null
   // With no focused type left the focus ends and is forgotten, so an undo
   // brings the type back unfocused
   if (focus && focusView && focusView.focused === 0) setFocus(null)
@@ -2283,11 +2289,15 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
   // handleTraceIncoming each clear the other), so a card is dimmed by at
   // most one of these.
   const effectiveDimmedNodeIds = dimmedNodeIds ?? incomingDimmedNodeIds
+  // An edge fades with a card the focus fades at either end. Without a trace
+  // this is memoised on the faded ids as a string, not on `nodes`, so a drag
+  // frame keeps every edge's identity and React Flow does not redraw them
+  // all; a trace already rebuilds its edges on every render.
+  const fadedKey = focusFaded ? [...focusFaded].join('|') : ''
+  const focusEdges = useMemo(() => (fadedKey ? fadeEdgesTouching(edges, new Set(fadedKey.split('|'))) : edges), [edges, fadedKey])
+  const tracing = displayEdges !== edges || incomingDisplayEdges !== null
   const tracedEdges = displayEdges !== edges ? displayEdges : incomingDisplayEdges ?? edges
-  // An edge fades with a card the focus fades at either end
-  const effectiveDisplayEdges = focusFaded?.size
-    ? tracedEdges.map((e) => (focusFaded.has(e.source) || focusFaded.has(e.target) ? { ...e, style: { ...e.style, opacity: 0.1 } } : e))
-    : tracedEdges
+  const effectiveDisplayEdges = !tracing ? focusEdges : focusFaded?.size ? fadeEdgesTouching(tracedEdges, focusFaded) : tracedEdges
 
   // The traced field ids go only to the cards that own them, so a card can mark
   // its active rows without every card re-rendering on each trace.
@@ -2438,12 +2448,16 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
 
     const traced: Record<string, string> = {}
     for (const f of owned) traced[f.fieldId] = TRACE_COLORS[tracedFields.indexOf(f)].line
+    // A selected card faded by the focus stays readable, so nothing gets
+    // deleted that nobody could see
+    const style = dimmed ? { style: { ...n.style, opacity: focusFadedHere && n.selected ? 0.6 : 0.3 } } : {}
+    // Only dimmed: the card keeps its data object, so its memoised body does
+    // not re-render on every drag frame of a large faded board
+    if (owned.length === 0 && !tint && !jumpTarget && !isIncomingSubject && !isIncomingSource && !column) return { ...n, ...style }
 
     return {
       ...n,
-      // A selected card faded by the focus stays readable, so nothing gets
-      // deleted that nobody could see
-      ...(dimmed ? { style: { ...n.style, opacity: focusFadedHere && n.selected ? 0.6 : 0.3 } } : {}),
+      ...style,
       data: {
         ...n.data,
         ...(owned.length ? { tracedFieldColors: traced } : {}),

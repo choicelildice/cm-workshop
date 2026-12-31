@@ -28,6 +28,11 @@
  *      brings it back unfocused
  *   l) a faded type that is selected shows at 60%, and at 30% once deselected
  *   m) with saving failed, the Focus banner sits below the save banner
+ *   n) Duplicate while focused: the copy of a focused type and the copy of a
+ *      faded type both arrive in the focus, and the faded original stays faded
+ *   o) Clear board while focused ends the focus, and undo brings the board
+ *      back unfocused
+ *   p) Find jumping to a faded type leaves it faded and the count as it was
  *
  * Usage, against a PRODUCTION build (dev mode double-runs effects):
  *   npm run build && PORT=3124 npm run start &
@@ -265,6 +270,43 @@ await page.keyboard.press('Backspace'); await page.waitForTimeout(500)
 check('k) deleting the last focused type ends the focus', (await page.locator(node('echo')).count()) === 0 && (await banner()) === null && (await faded()).length === 0, { banner: await banner(), faded: await faded() })
 await page.locator(UNDO).click(); await page.waitForTimeout(500)
 check('k) ...and undo brings it back unfocused: no banner, nothing faded', (await page.locator(node('echo')).count()) === 1 && (await banner()) === null && (await faded()).length === 0, { banner: await banner(), faded: await faded() })
+
+// n) Duplicate while focused
+const typeIds = () => page.evaluate(() => [...document.querySelectorAll('.react-flow__node-contentType')].map((n) => n.dataset.id))
+await focusOn(['alpha', 'bravo'])
+const nStart = await banner()
+let before = await typeIds()
+await clickEmpty(); await clickOn('bravo')
+await page.locator(`${TOOLBAR} button:has-text("Duplicate")`).click(); await page.waitForTimeout(500)
+let copies = (await typeIds()).filter((id) => !before.includes(id))
+check('n) (setup) focused on two, before duplicating', nStart?.startsWith('Focused on 2 of'), nStart)
+check('n) the copy of a focused type arrives in the focus', copies.length === 1 && !(await faded()).includes(copies[0]) && (await banner())?.startsWith('Focused on 3 of'), { copies, faded: await faded(), banner: await banner() })
+before = await typeIds()
+await clickEmpty(); await clickOn('delta')
+await page.locator(`${TOOLBAR} button:has-text("Duplicate")`).click(); await page.waitForTimeout(500)
+copies = (await typeIds()).filter((id) => !before.includes(id))
+check('n) the copy of a faded type arrives in the focus too', copies.length === 1 && !(await faded()).includes(copies[0]) && (await banner())?.startsWith('Focused on 4 of'), { copies, faded: await faded(), banner: await banner() })
+check('n) ...and the faded original stays faded', (await faded()).includes('delta'), await faded())
+
+// o) Clear board while focused
+await clickEmpty()
+await page.locator('button[title="Switch project"]').click(); await page.waitForTimeout(150)
+await page.locator('button:has-text("Clear board")').click(); await page.waitForTimeout(150)
+await page.locator('[role="alertdialog"] button:has-text("Yes, clear")').click(); await page.waitForTimeout(700)
+check('o) Clear board while focused empties the board and ends the focus', (await page.locator('.react-flow__node').count()) === 0 && (await banner()) === null, await banner())
+await page.locator(UNDO).click(); await page.waitForTimeout(700)
+check('o) ...and undo brings the board back unfocused', (await page.locator(node('alpha')).count()) === 1 && (await banner()) === null && (await faded()).length === 0, { banner: await banner(), faded: await faded() })
+
+// p) Find jumping to a faded type
+await focusOn(['alpha', 'bravo'])
+const pBanner = await banner()
+await clickEmpty()
+await page.locator('[data-testid="main-bar"] button[title^="Find a content type"]').click(); await page.waitForTimeout(150)
+await page.locator('input[placeholder="Find a content type or field…"]').fill('Charlie')
+await page.keyboard.press('Enter'); await page.waitForTimeout(600)
+check('p) Find jumping to faded Charlie leaves it faded', (await faded()).includes('charlie'), await faded())
+check('p) ...and the count as it was', (await banner()) === pBanner, { before: pBanner, now: await banner() })
+await page.keyboard.press('Escape'); await page.waitForTimeout(200)
 
 // m) the Focus banner under the save banner
 await focusOn(['alpha', 'bravo'])
