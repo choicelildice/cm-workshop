@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ReactFlow,
   Background,
@@ -35,6 +36,7 @@ import { snapPosition, NO_GUIDES, type Guides } from '@/lib/snap'
 import { layoutModel, layoutByKind, edgeKey, type LayoutEdge, type KindGroupNode } from '@/lib/layout'
 import { TRACE_COLORS, SHARED_COLOR } from '@/lib/trace-colors'
 import { compareManyOrRefuse, extendComparison, MAX_COMPARE_FIELDS, type TypeColumn } from '@/lib/compare-many'
+import { leaveOut, join, viewFocus } from '@/lib/focus'
 import CompareMatrix from '@/components/CompareMatrix'
 import DeleteTypeConfirm, { type PendingDelete } from '@/components/DeleteTypeConfirm'
 import SelectionToolbar from '@/components/SelectionToolbar'
@@ -74,6 +76,8 @@ interface CanvasProps {
    * so a drag does not report on every frame.
    */
   onHistoryChange?: (history: { canUndo: boolean; canRedo: boolean }) => void
+  /** Where the Focus banner goes: under the save banner, top centre over the board. */
+  bannerSlot?: HTMLElement | null
   onReady: (actions: {
     addContentType: (name: string) => void
     addImageNode: (file: File) => void
@@ -247,7 +251,7 @@ const nodeTypes = {
   sticky: StickyNode,
 }
 
-export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEditKinds, onHistoryChange }: CanvasProps) {
+export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEditKinds, onHistoryChange, bannerSlot }: CanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
   // Always-current nodes and edges, so handlers and the image effect can read
@@ -398,6 +402,21 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
   // up; open means the matrix itself, which is what an add or a badge needs.
   const compareShown = compareMany !== null
   const compareOpen = compareMany !== null && !('tooLarge' in compareMany)
+
+  // Focus: the content types left out of it (see lib/focus), faded until Show
+  // all. A view, not a highlight: Esc and an empty-canvas click leave it on.
+  // Session-only, held here and never in nodes, history or storage, and it
+  // belongs to one board.
+  const [focus, setFocus] = useState<{ outside: Set<string>; projectId: string } | null>(null)
+  if (focus && focus.projectId !== projectId) setFocus(null)
+  const focusTypes = useCallback((typeIds: string[]) => {
+    const onBoard = nodesRef.current.filter((n) => n.type === 'contentType').map((n) => n.id)
+    setFocus({ outside: leaveOut(onBoard, typeIds), projectId })
+  }, [projectId])
+  const addToFocus = useCallback((typeIds: string[]) => {
+    setFocus((f) => (f ? { ...f, outside: join(f.outside, typeIds) } : f))
+  }, [])
+  const showAll = useCallback(() => setFocus(null), [])
 
   /**
    * The content type whose INCOMING references are being traced — the
@@ -2253,11 +2272,22 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
     }
   })()
 
+  const boardTypeIds = nodes.filter((n) => n.type === 'contentType').map((n) => n.id)
+  const focusView = focus && focus.projectId === projectId ? viewFocus(boardTypeIds, focus.outside) : null
+  // With no focused type left the focus ends and is forgotten, so an undo
+  // brings the type back unfocused
+  if (focus && focusView && focusView.focused === 0) setFocus(null)
+  const focusFaded = focusView?.faded ?? null
+
   // The two trace directions never run at once (handleTraceField and
   // handleTraceIncoming each clear the other), so a card is dimmed by at
   // most one of these.
   const effectiveDimmedNodeIds = dimmedNodeIds ?? incomingDimmedNodeIds
-  const effectiveDisplayEdges = displayEdges !== edges ? displayEdges : incomingDisplayEdges ?? edges
+  const tracedEdges = displayEdges !== edges ? displayEdges : incomingDisplayEdges ?? edges
+  // An edge fades with a card the focus fades at either end
+  const effectiveDisplayEdges = focusFaded?.size
+    ? tracedEdges.map((e) => (focusFaded.has(e.source) || focusFaded.has(e.target) ? { ...e, style: { ...e.style, opacity: 0.1 } } : e))
+    : tracedEdges
 
   // The traced field ids go only to the cards that own them, so a card can mark
   // its active rows without every card re-rendering on each trace.
@@ -2347,14 +2377,20 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
   // A plain click on one card of a multi-selection narrows the selection to
   // it, as React Flow leaves an already-selected card's selection alone. A
   // drag ends without a click, so a group drag keeps the group.
-  // An add-click (see MULTI_SELECT_KEYS) is React Flow's selection toggle;
-  // while a comparison is open, one on a content type not yet compared also
-  // adds its column, and the card ends up selected even when the toggle had
-  // just deselected it.
+  // An add-click (see MULTI_SELECT_KEYS) is React Flow's selection toggle.
+  // On a content type outside an open view it also adds the type to it: a
+  // faded type joins the focus, and while a comparison is open, a type not
+  // yet compared adds its column (both, inside a focus, since a faded card
+  // cannot be compared). Either way the card ends up selected, even when the
+  // toggle had just deselected it.
   const onNodeClick = useCallback((e: React.MouseEvent, clicked: Node) => {
     if (isAddClick(e)) {
-      if (!compareShown || clicked.type !== 'contentType' || compareIds.includes(clicked.id)) return
-      if (addToCompare([clicked.id])) {
+      if (clicked.type !== 'contentType') return
+      const joinsFocus = !!focus?.outside.has(clicked.id)
+      const joinsCompare = compareShown && !compareIds.includes(clicked.id)
+      if (joinsFocus) addToFocus([clicked.id])
+      const compared = joinsCompare && addToCompare([clicked.id])
+      if (joinsFocus || compared) {
         setNodes((nds) => nds.map((n) => (n.id === clicked.id && !n.selected ? { ...n, selected: true } : n)))
       }
       return
@@ -2363,7 +2399,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
       ? nds.map((n) => (!!n.selected === (n.id === clicked.id) ? n : { ...n, selected: n.id === clicked.id }))
       : nds))
     setEdges((eds) => (eds.some((ed) => ed.selected) ? eds.map((ed) => (ed.selected ? { ...ed, selected: false } : ed)) : eds))
-  }, [compareShown, compareIds, addToCompare, setNodes, setEdges])
+  }, [focus, addToFocus, compareShown, compareIds, addToCompare, setNodes, setEdges])
 
   const selectedNodeIds: string[] = []
   const selectedTypeIds: string[] = []
@@ -2384,8 +2420,11 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
   const compareColumn = new Map<string, number>(compareOpen ? compareMany.columns.map((c, i) => [c.id, i + 1]) : [])
   const addableToCompare = compareOpen ? selectedTypeIds.filter((id) => !compareIds.includes(id)) : []
 
+  const addableToFocus = focusFaded ? selectedTypeIds.filter((id) => focusFaded.has(id)) : []
+
   const displayNodes = nodes.map((n) => {
-    const dimmed = effectiveDimmedNodeIds?.has(n.id)
+    const focusFadedHere = !!focusFaded?.has(n.id)
+    const dimmed = effectiveDimmedNodeIds?.has(n.id) || focusFadedHere
     const owned = tracedFields.filter((f) => f.nodeId === n.id)
     const tint = nodeTint?.get(n.id)
     const isIncomingSubject = n.id === incomingTraceId
@@ -2402,7 +2441,9 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
 
     return {
       ...n,
-      ...(dimmed ? { style: { ...n.style, opacity: 0.3 } } : {}),
+      // A selected card faded by the focus stays readable, so nothing gets
+      // deleted that nobody could see
+      ...(dimmed ? { style: { ...n.style, opacity: focusFadedHere && n.selected ? 0.6 : 0.3 } } : {}),
       data: {
         ...n.data,
         ...(owned.length ? { tracedFieldColors: traced } : {}),
@@ -2482,6 +2523,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
             sewnIds={selectedSewnIds}
             kinds={kinds}
             onCompare={compareTypes}
+            onFocus={focusTypes}
             referencedById={incomingTraceId}
             onReferencedBy={handleTraceIncoming}
             onSetKind={setKindForTypes}
@@ -2589,6 +2631,25 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
               : 'Click to place · Esc to cancel'}
           </div>
         </div>
+      )}
+
+      {focusView && bannerSlot && createPortal(
+        <div
+          className="pointer-events-auto flex items-center gap-3 bg-white border border-gray-200 rounded-xl shadow-lg px-3 py-1.5 text-xs text-gray-700 whitespace-nowrap"
+          role="status"
+          data-testid="focus-banner"
+        >
+          <span>Focused on {focusView.focused} of {focusView.total} types</span>
+          {addableToFocus.length > 0 && (
+            <button className="font-medium text-blue-700 hover:text-blue-900 transition-colors" onClick={() => addToFocus(addableToFocus)}>
+              Add selected
+            </button>
+          )}
+          <button className="font-medium text-blue-700 hover:text-blue-900 transition-colors" onClick={showAll}>
+            Show all
+          </button>
+        </div>,
+        bannerSlot,
       )}
 
       {/* Trace legend. The shared list is the point of comparing two fields. */}

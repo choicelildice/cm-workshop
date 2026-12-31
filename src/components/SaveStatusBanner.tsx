@@ -31,7 +31,7 @@ export default function SaveStatusBanner({
     <div
       role="alert"
       data-testid={mismatch ? 'save-paused' : 'save-failed'}
-      className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-2rem)] bg-amber-50 border border-amber-300 text-amber-900 rounded-xl shadow-lg px-4 py-3 text-sm"
+      className="pointer-events-auto w-full bg-amber-50 border border-amber-300 text-amber-900 rounded-xl shadow-lg px-4 py-3 text-sm"
     >
       <div className="flex items-start gap-2.5">
         <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 text-amber-600" />

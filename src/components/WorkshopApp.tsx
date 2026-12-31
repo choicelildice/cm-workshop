@@ -200,6 +200,7 @@ export default function WorkshopApp() {
     actionsRef.current = actions
   }, [])
   const [history, setHistory] = useState({ canUndo: false, canRedo: false })
+  const [focusBannerSlot, setFocusBannerSlot] = useState<HTMLDivElement | null>(null)
   const mac = useSyncExternalStore(subscribeNever, isMac, () => true)
 
   // Canvas reports a board that did not load intact (saving paused) or a save
@@ -918,14 +919,20 @@ export default function WorkshopApp() {
               onSaveStatus={handleSaveStatus}
               onEditKinds={openKindSettings}
               onHistoryChange={setHistory}
+              bannerSlot={focusBannerSlot}
             />
           )}
         </div>
-        {/* A write failure is about storage, so it shows whichever project it
-            hit; a load mismatch is about one board, so only while it is open. */}
-        {saveStatus && (saveStatus.status === 'write-failed' || saveStatus.projectId === projectId) && (
-          <SaveStatusBanner status={saveStatus.status} detail={saveStatus.detail} />
-        )}
+        {/* Banners over the board, top centre: the save banner first, since a
+            failed save matters most, then Canvas's Focus banner in the slot */}
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl flex flex-col items-center gap-2 pointer-events-none">
+          {/* A write failure is about storage, so it shows whichever project it
+              hit; a load mismatch is about one board, so only while it is open. */}
+          {saveStatus && (saveStatus.status === 'write-failed' || saveStatus.projectId === projectId) && (
+            <SaveStatusBanner status={saveStatus.status} detail={saveStatus.detail} />
+          )}
+          <div ref={setFocusBannerSlot} className="flex justify-center" data-testid="focus-banner-slot" />
+        </div>
         <div data-tour="field-library" className="absolute top-0 left-0 z-20">
           <FieldLibrary
             onAddSticky={() => actionsRef.current?.addSticky()}

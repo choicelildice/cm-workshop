@@ -8,19 +8,6 @@ rather than letting it go stale.
 
 ## Now
 
-Card interactions follow the UX Designer's "select first, then act" model
-(Joe approved, Dec 2026; proposal in `cm-workshop-design/card-interactions`):
-a click on a card selects it, a press-drag moves it, and every other action
-sits on the selection toolbar or on a small visible control.
-
-- **Focus.** For boards too large to read as a whole: the selection is the
-  picker (box, Shift-click or Find), then Focus in the toolbar fades
-  everything else with the trace dimming. It is a view, not a highlight, so
-  Esc and empty-canvas clicks leave it on; a banner ("Focused on 6 of 24
-  types · Add selected · Show all") ends it. Faded cards stay selectable,
-  and a Cmd- or Shift-click on one joins it to the focus, as it adds a
-  column to an open comparison (`cm-workshop-design/selection-views`).
-  Session-only, cleared on reload.
 - **Field validation beyond the three checkboxes.** Today a field only
   carries required / array / localized. Contentful's CMA supports far more
   (regex pattern, size/range limits, enum lists, unique, asset constraints,
@@ -34,6 +21,13 @@ sits on the selection toolbar or on a small visible control.
 
 ## Recently shipped
 
+- Focus: select one or more content types and choose Focus in the toolbar,
+  and every other type fades, with its edges, until Show all in the banner
+  ("Focused on 2 of 5 types"). Esc and an empty-canvas click leave it on.
+  A Cmd- or Shift-click on a faded type, or Add selected for a box
+  selection, adds it; new types join it; faded types stay editable and read
+  at 60% while selected. Stickies and images never fade. Session-only:
+  never stored, and a reload or a board switch ends it (Dec 2026)
 - Undo and redo buttons in the main bar, right of the project name, pinned
   at every width. They share Cmd-Z's history, fade when there is nothing to
   undo or redo or the sew dialog is open, start empty on each board, and
