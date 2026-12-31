@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { NodeToolbar, Position } from '@xyflow/react'
-import { ArrowLeftToLine, Columns2, Copy, Palette, Settings, Trash2, GalleryVertical, Scissors } from 'lucide-react'
+import { ArrowLeftToLine, Columns2, Copy, Focus, Palette, Settings, Trash2, GalleryVertical, Scissors } from 'lucide-react'
 import type { ContentTypeKind, KindDef } from '@/lib/field-type-meta'
 
 interface Props {
@@ -17,6 +17,8 @@ interface Props {
   kinds: KindDef[]
   /** Two or more types open the comparison matrix. */
   onCompare: (typeIds: string[]) => void
+  /** Fades every other content type until Show all, replacing any focus already on. */
+  onFocus: (typeIds: string[]) => void
   /** The type whose incoming references are being shown, if any. */
   referencedById: string | null
   /** For exactly one type: show (or stop showing) everything that references it. */
@@ -41,7 +43,7 @@ interface Props {
  * React Flow's NodeToolbar positions over the union of the nodes and stays
  * screen-sized while the board zooms.
  */
-export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, kinds, onCompare, referencedById, onReferencedBy, onSetKind, onEditKinds, onDuplicate, onDelete, onSew, onUnsew }: Props) {
+export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, kinds, onCompare, onFocus, referencedById, onReferencedBy, onSetKind, onEditKinds, onDuplicate, onDelete, onSew, onUnsew }: Props) {
   // Canvas keys this component on the selection, so the menu state starts
   // closed for every new selection without any bookkeeping here.
   const [kindOpen, setKindOpen] = useState(false)
@@ -80,6 +82,13 @@ export default function SelectionToolbar({ nodeIds, typeIds, imageIds, sewnIds, 
         )}
         {typeIds.length >= 1 && (
           <>
+            <button
+              className={button}
+              onClick={() => onFocus(typeIds)}
+              title={typeIds.length === 1 ? 'Fade every other content type' : `Fade every content type but these ${typeIds.length}`}
+            >
+              <Focus size={13} /> Focus
+            </button>
             <button
               className={button}
               onClick={() => setKindOpen((v) => !v)}
