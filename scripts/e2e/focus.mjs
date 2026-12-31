@@ -99,7 +99,11 @@ const selectedIds = () => page.evaluate(() => [...document.querySelectorAll('.re
 const opacities = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.react-flow__node')].map((n) => [n.dataset.id, n.style.opacity])))
 const faded = async () => Object.entries(await opacities()).filter(([, o]) => o !== '').map(([id]) => id).sort()
 const edgeOpacity = (id) => page.evaluate((id) => document.querySelector(`.react-flow__edge[data-id="${id}"] path.react-flow__edge-path`)?.style.opacity ?? null, id)
-const banner = async () => ((await page.locator(BANNER).count()) ? (await page.locator(BANNER).textContent()).replace(/\s+/g, ' ').trim() : null)
+/** The banner's items, one space apart, or null when there is no banner. */
+const banner = () => page.evaluate((sel) => {
+  const el = document.querySelector(sel)
+  return el ? [...el.children].map((c) => c.textContent.trim()).join(' ') : null
+}, BANNER)
 const stored = (id = ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`cm-workshop-project-${id}`)), id)
 /** Anything the view could leak into a stored board. */
 const leaks = (b) => [
