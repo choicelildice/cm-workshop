@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { PlusSquare, Settings, UploadCloud, DownloadCloud, HelpCircle, Share2, Network, Image as ImageDownloadIcon, ChevronDown, Search, X } from 'lucide-react'
+import { PlusSquare, Settings, UploadCloud, DownloadCloud, HelpCircle, Share2, Network, Image as ImageDownloadIcon, ChevronDown, Search, X, Undo2, Redo2 } from 'lucide-react'
 import FieldLibrary from '@/components/FieldLibrary'
 import ContentfulExportModal from '@/components/ContentfulExportModal'
 import ContentfulImportModal from '@/components/ContentfulImportModal'
@@ -40,6 +40,8 @@ interface CanvasActions {
   }[]) => void
   listContentTypes: () => { id: string; label: string; fields: string[] }[]
   jumpToType: (nodeId: string) => void
+  undo: () => void
+  redo: () => void
 }
 
 export default function WorkshopApp() {
@@ -196,6 +198,8 @@ export default function WorkshopApp() {
   const handleCanvasReady = useCallback((actions: CanvasActions) => {
     actionsRef.current = actions
   }, [])
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false })
+  const isMac = useSyncExternalStore(subscribeNever, isMacPlatform, () => true)
 
   // Canvas reports a board that did not load intact (saving paused) or a save
   // that storage refused (board on screen newer than the stored copy). Either
@@ -508,6 +512,30 @@ export default function WorkshopApp() {
         {projectId && <ProjectMenu projectId={projectId} onSwitch={switchProject} onClearBoard={clearBoard} maxWidth={fit.projectMax} />}
 
         <div className="w-px h-5 bg-gray-200 mx-1 flex-shrink-0" data-bar-core />
+
+        {/* Pinned: used constantly, so never folded into More */}
+        <div className="flex items-center gap-1 flex-shrink-0" data-testid="history-buttons" data-bar-core>
+          <button
+            className={HISTORY_BUTTON_CLASS}
+            onClick={() => actionsRef.current?.undo()}
+            disabled={!history.canUndo}
+            title={`Undo ${isMac ? '⌘Z' : 'Ctrl+Z'}`}
+            aria-label="Undo"
+            aria-keyshortcuts={isMac ? 'Meta+Z' : 'Control+Z'}
+          >
+            <Undo2 size={18} />
+          </button>
+          <button
+            className={HISTORY_BUTTON_CLASS}
+            onClick={() => actionsRef.current?.redo()}
+            disabled={!history.canRedo}
+            title={`Redo ${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'}`}
+            aria-label="Redo"
+            aria-keyshortcuts={isMac ? 'Shift+Meta+Z' : 'Control+Shift+Z'}
+          >
+            <Redo2 size={18} />
+          </button>
+        </div>
 
         {/* Add Content Type */}
         <div className="flex items-center gap-1.5 flex-shrink-0" data-tour="add-type" data-bar-core>
@@ -888,6 +916,7 @@ export default function WorkshopApp() {
               onReady={handleCanvasReady}
               onSaveStatus={handleSaveStatus}
               onEditKinds={openKindSettings}
+              onHistoryChange={setHistory}
             />
           )}
         </div>
@@ -919,6 +948,13 @@ export default function WorkshopApp() {
 const PROJECT_MAX = 220
 /** The project name never shrinks below this. */
 const PROJECT_MIN = 120
+
+/** The same 36 px square as the ? button; faded rather than hidden when there is nothing to do, so the bar does not shift. */
+const HISTORY_BUTTON_CLASS = 'flex items-center justify-center w-9 h-9 rounded-lg border border-gray-300 text-gray-600 transition-colors enabled:hover:text-blue-700 enabled:hover:bg-blue-50 enabled:hover:border-blue-300 disabled:opacity-40'
+/** The platform never changes while the page is open, so there is nothing to subscribe to. */
+const subscribeNever = () => () => {}
+/** Detected as Canvas detects a Mac for its click modifiers. */
+const isMacPlatform = () => navigator.userAgent.includes('Mac')
 
 const BAR_ITEM_BASE = 'flex items-center gap-1.5 text-base px-3 py-1.5 rounded-lg transition-colors border whitespace-nowrap'
 const BAR_ITEM_PLAIN = `${BAR_ITEM_BASE} hover:text-blue-700 hover:bg-blue-50 border-gray-300 hover:border-blue-300`

@@ -2,8 +2,8 @@
  * Which items the main bar can show at a given width. The bar gives way one
  * step at a time: the wordmark text first, then the project name shrinks,
  * then Kinds, Import, Share and Arrange move into More, in that order. The
- * core (New content type, Find, To Contentful, the project name and the ?)
- * never leaves.
+ * core (the project name, Undo and Redo, New content type, Find, To Contentful
+ * and the ?) never leaves.
  *
  * A pure function of measured natural widths, none of which depends on what
  * is hidden, so the result only ever grows as `available` shrinks and a

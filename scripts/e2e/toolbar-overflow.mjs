@@ -10,8 +10,9 @@
  *   a) at each of nine widths the bar stays one 64px row and no item passes
  *      its right edge
  *   b) at each width New content type, Find, To Contentful, the project
- *      name and the ? are in the bar, and a type typed and added reaches
- *      placement
+ *      name and the ? are in the bar; Undo and Redo sit between the project
+ *      name and New content type and are never in More; and a type typed
+ *      and added reaches placement
  *   c) at each width every action is offered exactly once, in the bar or in
  *      More: Arrange's two layouts, Share's link and PNG, Kinds, Import
  *   d) narrowing from 1920 to 1000 in 40px steps, More only gains items, in
@@ -91,8 +92,10 @@ const bar = () => page.evaluate(({ BAR, DROP_ORDER }) => {
     items,
     inBar: DROP_ORDER.filter((id) => items[id]),
     wordmark: !!el.querySelector('[data-bar-logo] span'),
-    project: project ? { width: project.getBoundingClientRect().width, natural: twin.getBoundingClientRect().width } : null,
+    project: project ? { width: project.getBoundingClientRect().width, right: project.getBoundingClientRect().right, natural: twin.getBoundingClientRect().width } : null,
     help: rect('button[title="Help and tour"]'),
+    undo: rect('button[aria-label="Undo"]'),
+    redo: rect('button[aria-label="Redo"]'),
     more: !!el.querySelector('button[aria-haspopup="menu"]'),
   }
 }, { BAR, DROP_ORDER })
@@ -130,6 +133,10 @@ for (const width of WIDTHS) {
   // b) the core stays, and adding a type still reaches placement
   const core = ['add-type', 'find-type', 'export'].every((id) => b.items[id] && b.items[id].right <= b.right) && b.project && b.help
   check(`b) ${width}: New content type, Find, To Contentful, the project name and the ? are in the bar`, !!core, { items: b.items, help: b.help })
+  const pinned = b.undo && b.redo && b.project && b.items['add-type'] && b.undo.x > b.project.right && b.redo.x > b.undo.x && b.redo.right < b.items['add-type'].x
+  check(`b) ${width}: Undo and Redo are in the bar, between the project name and New content type`, !!pinned, { project: b.project, undo: b.undo, redo: b.redo, add: b.items['add-type'] })
+  const moreHolds = await moreActions()
+  check(`b) ${width}: ...and More does not offer them`, !moreHolds.some((a) => /undo|redo/i.test(a)), moreHolds)
   await page.locator(`${BAR} input[placeholder="New content type…"]`).fill(`Type ${width}`)
   await page.keyboard.press('Enter'); await page.waitForTimeout(150)
   // The placement ghost and its hint follow the pointer, so they appear once it moves over the board

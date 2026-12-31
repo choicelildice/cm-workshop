@@ -6,7 +6,6 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  ControlButton,
   MiniMap,
   addEdge,
   useNodesState,
@@ -23,7 +22,6 @@ import {
   Edge,
 } from '@xyflow/react'
 import { toPng } from 'html-to-image'
-import { Undo2, Redo2 } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import ContentTypeNode from './nodes/ContentTypeNode'
 import ImageNode, { IMAGE_NODE_WIDTH } from './nodes/ImageNode'
@@ -69,6 +67,12 @@ interface CanvasProps {
   onSaveStatus?: (status: SaveStatus) => void
   /** Opens the Kinds settings; offered at the foot of the toolbar's Set kind menu. */
   onEditKinds?: () => void
+  /**
+   * Whether undo and redo can act: history is not empty that way and the sew
+   * dialog is closed. Called on mount and then only when either value flips,
+   * so a drag does not report on every frame.
+   */
+  onHistoryChange?: (history: { canUndo: boolean; canRedo: boolean }) => void
   onReady: (actions: {
     addContentType: (name: string) => void
     addImageNode: (file: File) => void
@@ -87,6 +91,9 @@ interface CanvasProps {
     }[]) => void
     listContentTypes: () => { id: string; label: string; fields: string[] }[]
     jumpToType: (nodeId: string) => void
+    /** The same history as Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z. */
+    undo: () => void
+    redo: () => void
   }) => void
 }
 
@@ -239,7 +246,7 @@ const nodeTypes = {
   sticky: StickyNode,
 }
 
-export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEditKinds }: CanvasProps) {
+export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEditKinds, onHistoryChange }: CanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
   // Always-current nodes and edges, so handlers and the image effect can read
@@ -277,8 +284,8 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
   interface Snapshot { nodes: Node[]; edges: Edge[] }
   const undoStackRef = useRef<Snapshot[]>([])
   const redoStackRef = useRef<Snapshot[]>([])
-  // How deep each stack is, for the Undo and Redo buttons; the stacks are
-  // refs, which render can't read. Kept in step by syncHistory after every
+  // How deep each stack is, for the bar's Undo and Redo buttons; the stacks
+  // are refs, which render can't read. Kept in step by syncHistory after every
   // change to them. A board switch empties both stacks, so it zeroes this.
   const [historyDepth, setHistoryDepth] = useState({ undo: 0, redo: 0, projectId })
   if (historyDepth.projectId !== projectId) setHistoryDepth({ undo: 0, redo: 0, projectId })
@@ -1503,10 +1510,15 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
     }
   }, [])
 
+  // undo and redo are declared below this effect, so it hands over stable
+  // wrappers that call the latest of each through historyActionsRef
+  const historyActionsRef = useRef({ undo: () => {}, redo: () => {} })
   useEffect(() => {
     onReady({
       addContentType, addImageNode, addSticky, pullTool, arrangeBoard, arrangeByKind, clearBoard,
       getExportData, exportImage, importContentTypes, listContentTypes, jumpToType,
+      undo: () => historyActionsRef.current.undo(),
+      redo: () => historyActionsRef.current.redo(),
     })
   }, [
     onReady, addContentType, addImageNode, addSticky, pullTool, arrangeBoard, arrangeByKind, clearBoard,
@@ -1752,6 +1764,20 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
     applySnapshot(next)
     syncHistory()
   }, [snapshot, applySnapshot, syncHistory])
+
+  useLayoutEffect(() => {
+    historyActionsRef.current = { undo, redo }
+  }, [undo, redo])
+
+  const canUndo = !sewing && historyDepth.undo > 0
+  const canRedo = !sewing && historyDepth.redo > 0
+  const onHistoryChangeRef = useRef(onHistoryChange)
+  useLayoutEffect(() => {
+    onHistoryChangeRef.current = onHistoryChange
+  }, [onHistoryChange])
+  useEffect(() => {
+    onHistoryChangeRef.current?.({ canUndo, canRedo })
+  }, [canUndo, canRedo])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -2500,16 +2526,7 @@ export default function Canvas({ projectId, kinds, onReady, onSaveStatus, onEdit
           ))}
         </ViewportPortal>
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#e5e7eb" />
-        <Controls>
-          {/* The same history as Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z, and paused
-              with them while the sew dialog is open */}
-          <ControlButton onClick={undo} disabled={!!sewing || historyDepth.undo === 0} title="Undo (⌘Z)" aria-label="Undo">
-            <Undo2 />
-          </ControlButton>
-          <ControlButton onClick={redo} disabled={!!sewing || historyDepth.redo === 0} title="Redo (⇧⌘Z)" aria-label="Redo">
-            <Redo2 />
-          </ControlButton>
-        </Controls>
+        <Controls />
         <MiniMap
           nodeColor={(n) => (n.type === 'image' ? '#e5e7eb' : '#0f1042')}
           maskColor="rgba(255,255,255,0.7)"
